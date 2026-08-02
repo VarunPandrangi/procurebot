@@ -444,6 +444,88 @@ describe('terminal moves', () => {
     const supplier = await supplierView(f.orgId, f.negotiationId);
     expect(supplier.some((m) => m.id === result.messageId)).toBe(true);
   });
+
+  test('a mid-negotiation walk_away closes the negotiation as walked_away', async () => {
+    // The other terminal branch, which is easy to leave untested because
+    // walk_away sanctions no numbers: if the rendition quotes any figure
+    // it is rejected three times and the negotiation stays OPEN on a
+    // needs_review, which is a materially different outcome from closing.
+    const f = await fixture('TurnWalkAway');
+    // Round 5 with no movement ever received, so roundsSinceTheyMoved
+    // clears the balanced profile's stalemateRounds of 4.
+    await withOrgContext(f.orgId, (tx) => tx.update(negotiations)
+      .set({ roundNumber: 5 }).where(eq(negotiations.id, f.negotiationId)));
+
+    const trigger = await supplierSays(f.orgId, f.negotiationId, 'We will not move. 200.00 is final.');
+    const result = await runBotTurn({
+      orgId: f.orgId,
+      negotiationId: f.negotiationId,
+      triggerMessageId: trigger.id,
+      providerConfig: configured,
+      llm: fakeModel({
+        offeredPrice: '200.00',
+        stance: 'firm',
+        renditions: ['We are too far apart on this one, so we will close it here.'],
+      }),
+    });
+
+    expect(result.status).toBe('sent');
+    expect(result.move).toBe('walk_away');
+    expect(result.delaySeconds).toBe(0);
+
+    const [negRow] = await withOrgContext(f.orgId, (tx) => tx.select().from(negotiations)
+      .where(eq(negotiations.id, f.negotiationId)));
+    expect(negRow.status).toBe('closed');
+    expect(negRow.outcomeReason).toBe('walked_away');
+    expect(negRow.pendingMessageId).toBeNull();
+
+    const [pd] = await withOrgContext(f.orgId, (tx) => tx.select().from(policyDecisions)
+      .where(eq(policyDecisions.id, result.policyDecisionId)));
+    expect(pd.rationaleCode).toBe('HOPELESS_GAP');
+    expect(pd.floorCheckPassed).toBe(false);
+  });
+
+  test('a walk_away that invents a number is NOT sent, and leaves the negotiation open', async () => {
+    // The counterpart to the test above. walk_away sanctions no numbers,
+    // so a model that reaches for one it was not given is rejected three
+    // times and a human is left to close the negotiation instead —
+    // "closed" and "still open pending review" being very different
+    // states for a buyer.
+    //
+    // Note the figure below is 175.00, NOT the supplier's own 200.00.
+    // Quoting THEIR number back is allowed even here (the orchestrator
+    // passes the supplier's extracted position as quotableValues, and you
+    // cannot leak a number the counterparty said first) — an earlier
+    // draft of this test used 200.00 and passed validation, correctly.
+    const f = await fixture('TurnWalkAwayRejected');
+    await withOrgContext(f.orgId, (tx) => tx.update(negotiations)
+      .set({ roundNumber: 5 }).where(eq(negotiations.id, f.negotiationId)));
+
+    const trigger = await supplierSays(f.orgId, f.negotiationId, 'We will not move. 200.00 is final.');
+    const result = await runBotTurn({
+      orgId: f.orgId,
+      negotiationId: f.negotiationId,
+      triggerMessageId: trigger.id,
+      providerConfig: configured,
+      llm: fakeModel({
+        offeredPrice: '200.00',
+        stance: 'firm',
+        renditions: ['We could only consider something nearer 175.00, so we will stop here.'],
+      }),
+    });
+
+    expect(result.status).toBe('needs_review');
+    expect(result.reason).toBe('render_failed');
+
+    const [negRow] = await withOrgContext(f.orgId, (tx) => tx.select().from(negotiations)
+      .where(eq(negotiations.id, f.negotiationId)));
+    expect(negRow.status).not.toBe('closed');
+    expect(negRow.outcomeReason).toBeNull();
+
+    const all = await withOrgContext(f.orgId, (tx) => tx.select().from(messages)
+      .where(and(eq(messages.negotiationId, f.negotiationId), eq(messages.role, 'bot'))));
+    expect(all).toHaveLength(0);
+  });
 });
 
 describe('tenant isolation', () => {
