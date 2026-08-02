@@ -32,7 +32,7 @@ export async function resendEmailVerification(userId) {
       expiresAt: new Date(Date.now() + EMAIL_VERIFICATION_TTL_MS),
     }),
   );
-  return { alreadyVerified: false, rawToken: raw };
+  return { alreadyVerified: false, rawToken: raw, email: user.email };
 }
 
 /** Consumes a verification token and marks the owning user verified. */

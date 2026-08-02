@@ -12,6 +12,7 @@ import { SESSION_TTL_MS, revokeSessionByRawToken } from '../../services/auth/ses
 import { buyerSession } from '../../middleware/buyerSession.js';
 import * as account from '../../services/auth/account.js';
 import * as verification from '../../services/auth/verification.js';
+import { sendVerificationEmail, sendMagicLinkEmail } from '../../services/email/index.js';
 import {
   signupSchema,
   loginSchema,
@@ -37,6 +38,7 @@ function publicUser(user) {
 router.post('/signup', validateBody(signupSchema), async (req, res) => {
   const result = await account.signup(req.body, requestMeta(req));
   setSessionCookie(res, result.rawSessionToken);
+  await sendVerificationEmail({ to: result.user.email, rawToken: result.rawVerifyToken });
   res.status(201).json({
     user: publicUser(result.user),
     org: { id: result.org.id, name: result.org.name, slug: result.org.slug },
@@ -69,9 +71,12 @@ router.post(
   validateBody(magicRequestSchema),
   async (req, res) => {
     // Always 202, regardless of whether the address has an account — see
-    // services/auth/account.js. The actual email (commit 10) is what
-    // differs by account existence, not this response.
-    await account.requestMagicLink(req.body, requestMeta(req));
+    // services/auth/account.js. Sending the email happens either way too
+    // (the link works the same for signup or login); no-user-enumeration
+    // holds because the response and timing don't differ, not because
+    // the email is skipped.
+    const { rawToken } = await account.requestMagicLink(req.body, requestMeta(req));
+    await sendMagicLinkEmail({ to: req.body.email, rawToken });
     res.status(202).json({ status: 'ok' });
   },
 );
@@ -113,6 +118,9 @@ router.post(
   rateLimitMiddleware({ limit: 3, windowMs: 60_000, keyFn: (req) => `verify-resend:${req.ctx.userId}` }),
   async (req, res) => {
     const result = await verification.resendEmailVerification(req.ctx.userId);
+    if (!result.alreadyVerified) {
+      await sendVerificationEmail({ to: result.email, rawToken: result.rawToken });
+    }
     res.status(202).json({ status: 'ok', alreadyVerified: result.alreadyVerified });
   },
 );

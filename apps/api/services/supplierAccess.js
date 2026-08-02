@@ -20,6 +20,7 @@ import { withOrgContext, lookupSupplierAccessToken } from '../db/client.js';
 import { supplierAccessTokens, supplierSessions, supplierContacts, negotiations, organizations } from '../db/schema.js';
 import { AppError, notFound } from '../lib/errors.js';
 import { issueToken, hashToken, issueNumericCode } from './auth/tokens.js';
+import { sendSupplierAccessEmails, sendSupplierCodeResend } from './email/index.js';
 
 const TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 const CODE_TTL_MS = 10 * 60 * 1000; // 10 minutes — see drizzle/0000's comment on this table
@@ -28,12 +29,24 @@ const CODE_LOCKOUT_MS = 15 * 60 * 1000; // time-boxed, never permanent
 const MAX_RESENDS_PER_HOUR = 3;
 const SUPPLIER_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // "lasts the negotiation"; see reissue for early revocation
 
+/** orgName/itemName/supplierEmail for the email service — one join, reused by create/reissue/resend. */
+async function fetchEmailContext(tx, orgId, negotiationId) {
+  const [row] = await tx.select({
+    itemName: negotiations.itemName,
+    orgName: organizations.name,
+    supplierEmail: supplierContacts.email,
+  })
+    .from(negotiations)
+    .innerJoin(organizations, eq(organizations.id, negotiations.orgId))
+    .innerJoin(supplierContacts, eq(supplierContacts.id, negotiations.supplierContactId))
+    .where(and(eq(negotiations.id, negotiationId), eq(negotiations.orgId, orgId)));
+  return row;
+}
+
 /**
- * Creates a new access token (and its initial code) for a negotiation.
- * Called when a negotiation is sent (commit 7) and by `reissueAccess`
- * below. Returns the raw token and raw code — commit 10's email service
- * is what actually delivers them; this function never logs or returns
- * them anywhere but its own return value.
+ * Creates a new access token (and its initial code) for a negotiation,
+ * and sends both the negotiation-invite and initial-code emails. Called
+ * when a negotiation is sent and by `reissueAccess` below.
  */
 export async function createAccessToken(tx, { orgId, negotiationId, supplierContactId }) {
   const { raw: rawToken, hash: tokenHash } = issueToken();
@@ -47,6 +60,20 @@ export async function createAccessToken(tx, { orgId, negotiationId, supplierCont
     codeHash,
     codeExpiresAt: new Date(Date.now() + CODE_TTL_MS),
   }).returning();
+
+  const context = await fetchEmailContext(tx, orgId, negotiationId);
+  if (context) {
+    await sendSupplierAccessEmails(tx, {
+      orgId,
+      accessTokenId: row.id,
+      supplierEmail: context.supplierEmail,
+      orgName: context.orgName,
+      itemName: context.itemName,
+      rawToken,
+      rawCode,
+    });
+  }
+
   return { row, rawToken, rawCode };
 }
 
@@ -185,6 +212,20 @@ export async function submitCode({ token, code }, { ip, userAgent } = {}) {
  * lastResentAt pair the schema provides: the counter resets when the
  * most recent resend is over an hour old, which approximates a sliding
  * window with the two columns actually available rather than a full log.
+ *
+ * Regenerates the code (new raw value, new codeHash) rather than
+ * re-sending the original — discovered as a real constraint while wiring
+ * this up to email in commit 10, not a stylistic choice: codeHash is a
+ * one-way hash, so the original raw digits are gone the moment they're
+ * hashed at creation and there is no value this function could put in a
+ * resend email even if it wanted to. "Same code" in this table's
+ * original schema comment turns out to only be achievable by keeping the
+ * raw value around in application memory across the request that created
+ * it and the request that resends it, which isn't a real option for a
+ * stateless request handler. Regenerating is also the more conventional
+ * behavior for a "didn't get it, send again" action anyway. Returns the
+ * new raw code so the caller (routes/supplier/access.js) can hand it to
+ * services/email.
  */
 export async function resendCode(rawToken) {
   const tokenRow = await lookupSupplierAccessToken(hashToken(rawToken));
@@ -206,13 +247,27 @@ export async function resendCode(rawToken) {
       return { outcome: 'rate_limited' };
     }
 
+    const { raw: rawCode, hash: codeHash } = issueNumericCode();
     await tx.update(supplierAccessTokens).set({
+      codeHash,
       codeExpiresAt: new Date(Date.now() + CODE_TTL_MS),
+      codeAttempts: 0,
       resendCount: effectiveCount + 1,
       lastResentAt: new Date(),
     }).where(eq(supplierAccessTokens.id, row.id));
 
-    return { outcome: 'ok' };
+    const context = await fetchEmailContext(tx, row.orgId, row.negotiationId);
+    if (context) {
+      await sendSupplierCodeResend(tx, {
+        accessTokenId: row.id,
+        supplierEmail: context.supplierEmail,
+        orgName: context.orgName,
+        itemName: context.itemName,
+        rawCode,
+      });
+    }
+
+    return { outcome: 'ok', rawCode };
   });
 
   if (result.outcome === 'invalid') {
@@ -221,7 +276,7 @@ export async function resendCode(rawToken) {
   if (result.outcome === 'rate_limited') {
     throw new AppError('RATE_LIMITED', 'Too many code requests. Try again later.', 429);
   }
-  return { status: 'ok' };
+  return { status: 'ok', rawCode: result.rawCode };
 }
 
 /**

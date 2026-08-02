@@ -18,19 +18,29 @@ import buyerIssueRoutes from './routes/buyer/issues.js';
 import buyerMessageRoutes from './routes/buyer/messages.js';
 import supplierAccessRoutes from './routes/supplier/access.js';
 import supplierNegotiationRoutes from './routes/supplier/negotiation.js';
+import resendWebhookRoutes from './routes/webhooks/resend.js';
 
 export function createApp() {
   const app = express();
 
   app.set('trust proxy', 1);
   app.use(corsMiddleware);
-  app.use(express.json({ limit: '1mb' }));
+  // `verify` captures the exact request bytes onto req.rawBody alongside
+  // the normal parsed req.body — routes/webhooks/resend.js needs the raw
+  // bytes for signature verification (re-serializing the parsed JSON is
+  // not guaranteed to reproduce what was actually signed), and every
+  // other route can keep using req.body exactly as before.
+  app.use(express.json({
+    limit: '1mb',
+    verify: (req, res, buf) => { req.rawBody = buf; },
+  }));
   app.use(cookieParser());
 
   app.get('/api/health', (req, res) => {
     res.status(200).json({ status: 'ok' });
   });
 
+  app.use('/api/webhooks/resend', resendWebhookRoutes);
   app.use('/api/auth', buyerAuthRoutes);
   app.use('/api/org/invites', orgInvitesRouter);
   app.use('/api/org', buyerOrgRoutes);

@@ -20,6 +20,10 @@ import * as invitesService from '../../services/invites.js';
 import * as orgService from '../../services/org.js';
 import { BUYER_SESSION_COOKIE, cookieOptions } from '../../lib/cookies.js';
 import { SESSION_TTL_MS, revokeSessionByRawToken } from '../../services/auth/sessions.js';
+import { sendTeammateInvite } from '../../services/email/index.js';
+import { withIdentityContext } from '../../db/client.js';
+import { users } from '../../db/schema.js';
+import { eq } from 'drizzle-orm';
 
 export const orgInvitesRouter = Router();
 orgInvitesRouter.use(buyerSession(), requireRole('owner', 'admin'));
@@ -33,8 +37,10 @@ orgInvitesRouter.post(
   requireVerifiedEmail,
   validateBody(inviteCreateSchema),
   async (req, res) => {
-    const { invite } = await req.withOrg(async (tx) => {
+    let orgName;
+    const { invite, rawToken } = await req.withOrg(async (tx) => {
       const summary = await orgService.getOrgSummary(tx, req.ctx.orgId);
+      orgName = summary.name;
       return invitesService.createInvite(tx, {
         orgId: req.ctx.orgId,
         email: req.body.email,
@@ -43,8 +49,23 @@ orgInvitesRouter.post(
         planKey: summary.plan.key,
       });
     });
-    // rawToken (needed to actually send the email) is intentionally not
-    // returned to the client — commit 10 wires this to services/email.
+
+    const [inviter] = await withIdentityContext((tx) => tx.select({ email: users.email }).from(users).where(eq(users.id, req.ctx.userId)));
+    // A fresh org-scoped transaction: the invite's own creation
+    // transaction has already committed, and sending mustn't hold that
+    // one open across a network call to the email provider.
+    await req.withOrg((tx) => sendTeammateInvite(tx, {
+      orgId: req.ctx.orgId,
+      inviteId: invite.id,
+      to: invite.email,
+      orgName,
+      inviterEmail: inviter?.email || 'A teammate',
+      role: invite.role,
+      rawToken,
+    }));
+
+    // rawToken itself is never returned to the client — it went out by
+    // email, which is the only channel it should ever travel over.
     res.status(201).json({
       id: invite.id, email: invite.email, role: invite.role, expiresAt: invite.expiresAt,
     });
