@@ -18,6 +18,11 @@ import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { createApp } from '../app.js';
 import { closeDb, withOrgContext } from '../db/client.js';
+
+// Stages 1 and 4 take a runInOrg thunk rather than an open transaction,
+// so the model call happens with no pooled connection checked out —
+// see the header of services/extraction/index.js.
+const inOrg = (orgId) => (fn) => withOrgContext(orgId, fn);
 import { extractions, messages, usageEvents } from '../db/schema.js';
 import {
   extractMessage,
@@ -90,7 +95,8 @@ describe('parsePriceToScaled', () => {
 describe('successful extraction', () => {
   test('persists payload, promoted columns, rawResponse and promptVersion', async () => {
     const f = await fixture('ExtractOk');
-    const result = await withOrgContext(f.orgId, (tx) => extractMessage(tx, {
+    const result = await extractMessage({
+      runInOrg: inOrg(f.orgId),
       orgId: f.orgId,
       negotiationId: f.negotiationId,
       sourceMessageId: f.messageId,
@@ -99,7 +105,7 @@ describe('successful extraction', () => {
         offeredPrice: '108.75', currency: 'INR', paymentTerms: 'Net 30',
         claims: ['raw material cost has risen'], askedQuestion: false, stance: 'firm',
       })),
-    }));
+    });
 
     expect(result.ok).toBe(true);
     expect(result.payload.stance).toBe('firm');
@@ -118,13 +124,14 @@ describe('successful extraction', () => {
 
   test('writes a usage_events row — a call that skips it is a revenue bug', async () => {
     const f = await fixture('ExtractUsage');
-    await withOrgContext(f.orgId, (tx) => extractMessage(tx, {
+    await extractMessage({
+      runInOrg: inOrg(f.orgId),
       orgId: f.orgId,
       negotiationId: f.negotiationId,
       sourceMessageId: f.messageId,
       providerConfig: configured,
       llm: fakeLlm(JSON.stringify({ offeredPrice: '100', stance: 'flexible' })),
-    }));
+    });
 
     const rows = await withOrgContext(f.orgId, (tx) =>
       tx.select().from(usageEvents).where(eq(usageEvents.negotiationId, f.negotiationId)));
@@ -138,26 +145,28 @@ describe('successful extraction', () => {
 
   test('tolerates a model that wraps its JSON in a code fence', async () => {
     const f = await fixture('ExtractFence');
-    const result = await withOrgContext(f.orgId, (tx) => extractMessage(tx, {
+    const result = await extractMessage({
+      runInOrg: inOrg(f.orgId),
       orgId: f.orgId,
       negotiationId: f.negotiationId,
       sourceMessageId: f.messageId,
       providerConfig: configured,
       llm: fakeLlm('```json\n{"offeredPrice":"99.50","stance":"flexible"}\n```'),
-    }));
+    });
     expect(result.ok).toBe(true);
     expect(result.payload.offeredPrice).toBe('99.50');
   });
 
   test('a message mentioning nothing extractable still succeeds, with nulls', async () => {
     const f = await fixture('ExtractEmpty');
-    const result = await withOrgContext(f.orgId, (tx) => extractMessage(tx, {
+    const result = await extractMessage({
+      runInOrg: inOrg(f.orgId),
       orgId: f.orgId,
       negotiationId: f.negotiationId,
       sourceMessageId: f.messageId,
       providerConfig: configured,
       llm: fakeLlm(JSON.stringify({ askedQuestion: true, stance: 'unknown' })),
-    }));
+    });
     expect(result.ok).toBe(true);
     expect(result.payload.offeredPrice).toBeUndefined();
   });
@@ -171,7 +180,8 @@ describe('extraction failure never becomes a chat message', () => {
       tx.select().from(messages).where(and(
         eq(messages.orgId, f.orgId), eq(messages.negotiationId, f.negotiationId))));
 
-    const result = await withOrgContext(f.orgId, (tx) => extractMessage(tx, {
+    const result = await extractMessage({
+      runInOrg: inOrg(f.orgId),
       orgId: f.orgId,
       negotiationId: f.negotiationId,
       sourceMessageId: f.messageId,
@@ -183,7 +193,7 @@ describe('extraction failure never becomes a chat message', () => {
           'Authentication failed for DeepSeek',
         );
       },
-    }));
+    });
 
     expect(result.ok).toBe(false);
 
@@ -201,13 +211,14 @@ describe('extraction failure never becomes a chat message', () => {
 
   test('the failure result carries no text field for a caller to send', async () => {
     const f = await fixture('ExtractNoText');
-    const result = await withOrgContext(f.orgId, (tx) => extractMessage(tx, {
+    const result = await extractMessage({
+      runInOrg: inOrg(f.orgId),
       orgId: f.orgId,
       negotiationId: f.negotiationId,
       sourceMessageId: f.messageId,
       providerConfig: configured,
       llm: async () => { throw new LlmError('LLM_TIMEOUT', 'timed out', '60000ms'); },
-    }));
+    });
 
     expect(result.ok).toBe(false);
     expect(Object.keys(result).sort()).toEqual(['errorCode', 'extractionId', 'ok']);
@@ -219,13 +230,14 @@ describe('extraction failure never becomes a chat message', () => {
   test('retries exactly once, then records a failed row', async () => {
     const f = await fixture('ExtractRetry');
     let calls = 0;
-    const result = await withOrgContext(f.orgId, (tx) => extractMessage(tx, {
+    const result = await extractMessage({
+      runInOrg: inOrg(f.orgId),
       orgId: f.orgId,
       negotiationId: f.negotiationId,
       sourceMessageId: f.messageId,
       providerConfig: configured,
       llm: async () => { calls += 1; throw new LlmError('LLM_TIMEOUT', 'timed out', null); },
-    }));
+    });
 
     expect(calls).toBe(2);
     expect(result.ok).toBe(false);
@@ -241,7 +253,8 @@ describe('extraction failure never becomes a chat message', () => {
   test('a retry that succeeds returns ok and leaves one pending row behind', async () => {
     const f = await fixture('ExtractRetryOk');
     let calls = 0;
-    const result = await withOrgContext(f.orgId, (tx) => extractMessage(tx, {
+    const result = await extractMessage({
+      runInOrg: inOrg(f.orgId),
       orgId: f.orgId,
       negotiationId: f.negotiationId,
       sourceMessageId: f.messageId,
@@ -251,7 +264,7 @@ describe('extraction failure never becomes a chat message', () => {
         if (calls === 1) throw new LlmError('LLM_RATE_LIMITED', 'slow down', null);
         return { text: JSON.stringify({ offeredPrice: '95', stance: 'flexible' }), promptTokens: 10, completionTokens: 5, latencyMs: 12 };
       },
-    }));
+    });
 
     expect(result.ok).toBe(true);
     const rows = await withOrgContext(f.orgId, (tx) =>
@@ -262,13 +275,14 @@ describe('extraction failure never becomes a chat message', () => {
 
   test('unparseable model output is a failure, not a garbage payload', async () => {
     const f = await fixture('ExtractGarbage');
-    const result = await withOrgContext(f.orgId, (tx) => extractMessage(tx, {
+    const result = await extractMessage({
+      runInOrg: inOrg(f.orgId),
       orgId: f.orgId,
       negotiationId: f.negotiationId,
       sourceMessageId: f.messageId,
       providerConfig: configured,
       llm: fakeLlm('Sure! Here is my analysis of their offer: they seem flexible.'),
-    }));
+    });
 
     expect(result.ok).toBe(false);
     expect(result.errorCode).toBe('EXTRACTION_UNPARSEABLE');
@@ -276,13 +290,14 @@ describe('extraction failure never becomes a chat message', () => {
 
   test('with no API key configured, extraction fails closed and writes no message', async () => {
     const f = await fixture('ExtractNoKey');
-    const result = await withOrgContext(f.orgId, (tx) => extractMessage(tx, {
+    const result = await extractMessage({
+      runInOrg: inOrg(f.orgId),
       orgId: f.orgId,
       negotiationId: f.negotiationId,
       sourceMessageId: f.messageId,
       providerConfig: { provider: 'deepseek', apiKey: null, model: null, keySource: 'platform', configured: false },
       llm: fakeLlm('{}'),
-    }));
+    });
 
     expect(result.ok).toBe(false);
     expect(result.errorCode).toBe('LLM_NO_KEY');
@@ -294,13 +309,14 @@ describe('extraction failure never becomes a chat message', () => {
 
   test('a failed extraction writes a usage_events row too — failures cost money', async () => {
     const f = await fixture('ExtractFailUsage');
-    await withOrgContext(f.orgId, (tx) => extractMessage(tx, {
+    await extractMessage({
+      runInOrg: inOrg(f.orgId),
       orgId: f.orgId,
       negotiationId: f.negotiationId,
       sourceMessageId: f.messageId,
       providerConfig: configured,
       llm: fakeLlm('not json'),
-    }));
+    });
 
     const rows = await withOrgContext(f.orgId, (tx) =>
       tx.select().from(usageEvents).where(eq(usageEvents.negotiationId, f.negotiationId)));
@@ -316,12 +332,13 @@ describe('tenant isolation', () => {
     const a = await fixture('ExtractOrgA');
     const b = await fixture('ExtractOrgB');
 
-    await expect(withOrgContext(b.orgId, (tx) => extractMessage(tx, {
+    await expect(extractMessage({
+      runInOrg: inOrg(b.orgId),
       orgId: b.orgId,
       negotiationId: b.negotiationId,
       sourceMessageId: a.messageId,
       providerConfig: configured,
       llm: fakeLlm('{}'),
-    }))).rejects.toThrow(/not found/i);
+    })).rejects.toThrow(/not found/i);
   });
 });

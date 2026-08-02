@@ -120,20 +120,28 @@ function parseModelJson(text) {
 /**
  * Extract one supplier message.
  *
- * @param tx  org-scoped transaction
+ * Takes `runInOrg` — a `(fn) => withOrgContext(orgId, fn)` thunk — rather
+ * than an open transaction, and this is not a style preference. The model
+ * call can take 60 seconds and is retried; holding a pooled connection
+ * across it would occupy one of `max: 10` for that whole time.
+ * middleware/buyerSession.js's header states the rule directly: a
+ * transaction spanning an LLM call "exhausts max: 10 under trivial load".
+ * With this shape the connection is held only for the reads and the
+ * inserts, and the network wait happens with nothing checked out.
+ *
  * @returns {{ok:true, extractionId, payload}|{ok:false, extractionId, errorCode}}
  *          The failure variant carries no text. See the file header.
  */
-export async function extractMessage(tx, {
-  orgId, negotiationId, sourceMessageId, priceValueScale = 2, llm = callLLM,
+export async function extractMessage({
+  runInOrg, orgId, negotiationId, sourceMessageId, priceValueScale = 2, llm = callLLM,
   providerConfig = resolveProviderConfig(),
 }) {
-  const [sourceMessage] = await tx.select().from(messages)
+  const [sourceMessage] = await runInOrg((tx) => tx.select().from(messages)
     .where(and(
       eq(messages.id, sourceMessageId),
       eq(messages.orgId, orgId),
       eq(messages.negotiationId, negotiationId),
-    ));
+    )));
   if (!sourceMessage) throw notFound('Message');
 
   const base = {
@@ -186,67 +194,76 @@ export async function extractMessage(tx, {
       const payload = parseModelJson(rawResponse);
       const offeredPriceValue = parsePriceToScaled(payload.offeredPrice, priceValueScale);
 
-      const [row] = await tx.insert(extractions).values({
-        ...base,
-        attempt,
-        status: 'succeeded',
-        rawResponse,
-        payload,
-        offeredPriceValue,
-        offeredPriceScale: offeredPriceValue === null ? null : priceValueScale,
-        offeredPriceCurrency: payload.currency && payload.currency.length === 3
-          ? payload.currency.toUpperCase()
-          : null,
-        stance: payload.stance ?? null,
-        askedQuestion: payload.askedQuestion ?? null,
-        latencyMs,
-      }).returning({ id: extractions.id });
+      // Connection checked out only now that the network call is done.
+      const extractionId = await runInOrg(async (tx) => {
+        const [row] = await tx.insert(extractions).values({
+          ...base,
+          attempt,
+          status: 'succeeded',
+          rawResponse,
+          payload,
+          offeredPriceValue,
+          offeredPriceScale: offeredPriceValue === null ? null : priceValueScale,
+          offeredPriceCurrency: payload.currency && payload.currency.length === 3
+            ? payload.currency.toUpperCase()
+            : null,
+          stance: payload.stance ?? null,
+          askedQuestion: payload.askedQuestion ?? null,
+          latencyMs,
+        }).returning({ id: extractions.id });
 
-      await recordUsage(tx, {
-        orgId,
-        negotiationId,
-        purpose: 'extraction',
-        provider: base.provider,
-        model: base.model,
-        promptTokens: usage.promptTokens,
-        completionTokens: usage.completionTokens,
-        keySource: providerConfig.keySource,
-        latencyMs,
-        status: 'succeeded',
+        await recordUsage(tx, {
+          orgId,
+          negotiationId,
+          purpose: 'extraction',
+          provider: base.provider,
+          model: base.model,
+          promptTokens: usage.promptTokens,
+          completionTokens: usage.completionTokens,
+          keySource: providerConfig.keySource,
+          latencyMs,
+          status: 'succeeded',
+        });
+
+        return row.id;
       });
 
-      return { ok: true, extractionId: row.id, payload };
+      return { ok: true, extractionId, payload };
     } catch (err) {
       lastErrorCode = err instanceof LlmError ? err.code : 'EXTRACTION_UNPARSEABLE';
 
       // errorMessage is persisted for the buyer-side debugging view. It is
       // written to a column that no supplier-facing query reads, and it is
       // not on the value this function returns.
-      const [row] = await tx.insert(extractions).values({
-        ...base,
-        attempt,
-        status: attempt >= MAX_ATTEMPTS ? 'failed' : 'pending',
-        rawResponse,
-        errorMessage: err.message?.slice(0, 500) ?? null,
-        latencyMs,
-      }).returning({ id: extractions.id });
+      const failedId = await runInOrg(async (tx) => {
+        const [row] = await tx.insert(extractions).values({
+          ...base,
+          attempt,
+          status: attempt >= MAX_ATTEMPTS ? 'failed' : 'pending',
+          rawResponse,
+          errorMessage: err.message?.slice(0, 500) ?? null,
+          latencyMs,
+        }).returning({ id: extractions.id });
 
-      await recordUsage(tx, {
-        orgId,
-        negotiationId,
-        purpose: 'extraction',
-        provider: base.provider,
-        model: base.model,
-        promptTokens: usage.promptTokens,
-        completionTokens: usage.completionTokens,
-        keySource: providerConfig.keySource,
-        latencyMs,
-        status: 'failed',
-        errorCode: lastErrorCode,
+        await recordUsage(tx, {
+          orgId,
+          negotiationId,
+          purpose: 'extraction',
+          provider: base.provider,
+          model: base.model,
+          promptTokens: usage.promptTokens,
+          completionTokens: usage.completionTokens,
+          keySource: providerConfig.keySource,
+          latencyMs,
+          status: 'failed',
+          errorCode: lastErrorCode,
+        });
+
+        return row.id;
       });
 
       if (attempt >= MAX_ATTEMPTS) {
-        return { ok: false, extractionId: row.id, errorCode: lastErrorCode };
+        return { ok: false, extractionId: failedId, errorCode: lastErrorCode };
       }
       // Otherwise: retry once, per docs/NEGOTIATION-ENGINE.md §1.
     }

@@ -135,7 +135,8 @@ function buildUserPrompt({ sanctionedValues, pairedAsk, mesoPackages, recentTurn
  * cannot accidentally send a rejected rendition or an error string; the
  * only text this function ever hands back is one that passed stage 5.
  */
-export async function renderMove(tx, {
+export async function renderMove({
+  runInOrg,
   orgId,
   policyDecisionId,
   decision,
@@ -183,19 +184,9 @@ export async function renderMove(tx, {
 
       text = (result.text ?? '').trim();
 
-      await recordUsage(tx, {
-        orgId,
-        policyDecisionId,
-        purpose: 'rendering',
-        provider: providerConfig.provider,
-        model: providerConfig.model || 'default',
-        promptTokens: result.promptTokens,
-        completionTokens: result.completionTokens,
-        keySource: providerConfig.keySource,
-        latencyMs: result.latencyMs,
-        status: 'succeeded',
-      });
-
+      // Validation is pure code, so it runs before any connection is
+      // checked out — there is no reason to hold one while deciding
+      // whether the text is even usable.
       const verdict = validateRendition(text, {
         decision,
         issues,
@@ -204,16 +195,31 @@ export async function renderMove(tx, {
         numberToleranceBp,
       });
 
-      await tx.insert(messageRenditions).values({
-        orgId,
-        policyDecisionId,
-        attempt,
-        text,
-        verdict: verdict.ok ? 'passed' : 'rejected',
-        rejectionReasons: verdict.ok ? null : verdict.reasons,
-        provider: providerConfig.provider,
-        model: providerConfig.model || 'default',
-        promptVersion: RENDER_PROMPT_VERSION,
+      await runInOrg(async (tx) => {
+        await recordUsage(tx, {
+          orgId,
+          policyDecisionId,
+          purpose: 'rendering',
+          provider: providerConfig.provider,
+          model: providerConfig.model || 'default',
+          promptTokens: result.promptTokens,
+          completionTokens: result.completionTokens,
+          keySource: providerConfig.keySource,
+          latencyMs: result.latencyMs,
+          status: 'succeeded',
+        });
+
+        await tx.insert(messageRenditions).values({
+          orgId,
+          policyDecisionId,
+          attempt,
+          text,
+          verdict: verdict.ok ? 'passed' : 'rejected',
+          rejectionReasons: verdict.ok ? null : verdict.reasons,
+          provider: providerConfig.provider,
+          model: providerConfig.model || 'default',
+          promptVersion: RENDER_PROMPT_VERSION,
+        });
       });
 
       if (verdict.ok) {
@@ -225,7 +231,7 @@ export async function renderMove(tx, {
     } catch (err) {
       const errorCode = err instanceof LlmError ? err.code : 'RENDER_FAILED';
 
-      await recordUsage(tx, {
+      await runInOrg((tx) => recordUsage(tx, {
         orgId,
         policyDecisionId,
         purpose: 'rendering',
@@ -234,7 +240,7 @@ export async function renderMove(tx, {
         keySource: providerConfig.keySource,
         status: 'failed',
         errorCode,
-      });
+      }));
 
       // No rendition row: there is no text to store. The usage row above
       // is the record that the attempt happened and cost something.
