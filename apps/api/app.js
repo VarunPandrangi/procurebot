@@ -17,6 +17,7 @@ import buyerNegotiationRoutes from './routes/buyer/negotiations.js';
 import buyerIssueRoutes from './routes/buyer/issues.js';
 import buyerMessageRoutes from './routes/buyer/messages.js';
 import supplierAccessRoutes from './routes/supplier/access.js';
+import supplierNegotiationRoutes from './routes/supplier/negotiation.js';
 
 export function createApp() {
   const app = express();
@@ -42,6 +43,7 @@ export function createApp() {
   app.use('/api/negotiations/:id/messages', buyerMessageRoutes);
   app.use('/api/negotiations', buyerNegotiationRoutes);
   app.use('/api/supplier/access', supplierAccessRoutes);
+  app.use('/api/supplier/negotiation', supplierNegotiationRoutes);
 
   // 404 for anything under /api that no route matched, so an unmatched
   // buyer/supplier resource route and an unmatched method both produce

@@ -8,18 +8,19 @@
 // listMessagesForAudience) is what the SUPPLIER sees; this file is the
 // buyer's unfiltered view, per plan §7.
 
-import { eq, and, asc } from 'drizzle-orm';
+import { eq, and } from 'drizzle-orm';
 import { messages } from '../db/schema.js';
 import { AppError, notFound } from '../lib/errors.js';
 import { getNegotiationForOrg } from './negotiations.js';
+import { listMessagesForAudience } from '../db/queries/messages.js';
 
+// The buyer's view is 'everything' — db/queries/messages.js's shared
+// audience predicate, called with audience: 'buyer' so this file and
+// routes/supplier/negotiation.js can never drift on what the filter
+// actually is, even though they don't share a route handler.
 export async function listMessages(tx, orgId, negotiationId, { limit, offset }) {
   await getNegotiationForOrg(tx, orgId, negotiationId);
-  return tx.select().from(messages)
-    .where(and(eq(messages.negotiationId, negotiationId), eq(messages.orgId, orgId)))
-    .orderBy(asc(messages.visibleAt), asc(messages.seq))
-    .limit(limit)
-    .offset(offset);
+  return listMessagesForAudience(tx, { orgId, negotiationId, audience: 'buyer', limit, offset });
 }
 
 export async function getMessage(tx, orgId, negotiationId, messageId) {

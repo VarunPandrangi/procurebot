@@ -12,15 +12,16 @@
 //      and resend is capped — both enforced in the database, not just
 //      in application code that a future refactor could drop.
 //
-// Commit 8 extends this same file with "a token reaches exactly one
-// negotiation and 404s on every other" once the supplier negotiation GET
-// route exists to test that against — that assertion needs
-// routes/supplier/negotiation.js, which doesn't exist yet.
+// This part now added: "a token reaches exactly one negotiation and 404s
+// on every other" via routes/supplier/negotiation.js, plus the
+// audience-scoped visible_at filter (db/queries/messages.js) — a pending
+// bot reply must reach the buyer's message list and never the
+// supplier's.
 //
 // Negotiations are created directly through db/client.js (as
 // test/db-client-widening.test.js already does), not through an HTTP
-// route — routes/buyer/negotiations.js is only the reissue-access action
-// until commit 7 lands full CRUD.
+// route — that keeps this file testing the access/session layer, not
+// re-deriving routes/buyer/negotiations.js's own already-tested CRUD.
 
 import { describe, test, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
@@ -35,6 +36,7 @@ import {
   supplierContacts,
   supplierAccessTokens,
   supplierSessions,
+  messages,
 } from '../db/schema.js';
 import { createAccessToken, reissueAccess } from '../services/supplierAccess.js';
 import { eq } from 'drizzle-orm';
@@ -243,5 +245,117 @@ describe('reissue-access', () => {
 
     const oldPreview = await request(app).get(`/api/supplier/access/${oldToken}`);
     expect(oldPreview.status).toBe(404);
+  });
+});
+
+function supplierCookieFrom(res) {
+  const line = (res.headers['set-cookie'] || []).find((c) => c.startsWith('pb_supplier_session='));
+  expect(line).toBeDefined();
+  return line.split(';')[0];
+}
+
+async function loggedInSupplierCookie(name) {
+  const { org, negotiation, supplier } = await setupNegotiation(name);
+  const { rawToken, rawCode } = await withOrgContext(org.id, (tx) =>
+    createAccessToken(tx, { orgId: org.id, negotiationId: negotiation.id, supplierContactId: supplier.id }),
+  );
+  const res = await request(app).post(`/api/supplier/access/${rawToken}/code`).send({ code: rawCode });
+  expect(res.status).toBe(200);
+  return { cookie: supplierCookieFrom(res), org, negotiation, supplier };
+}
+
+describe('routes/supplier/negotiation.js — session reaches exactly one negotiation', () => {
+  test('GET /api/supplier/negotiation always returns the session\'s own negotiation, never another', async () => {
+    const a = await loggedInSupplierCookie('Supplier Neg A Co');
+    const b = await loggedInSupplierCookie('Supplier Neg B Co');
+
+    const resA = await request(app).get('/api/supplier/negotiation').set('Cookie', a.cookie);
+    expect(resA.status).toBe(200);
+    expect(resA.body.id).toBe(a.negotiation.id);
+    expect(resA.body.id).not.toBe(b.negotiation.id);
+
+    const resB = await request(app).get('/api/supplier/negotiation').set('Cookie', b.cookie);
+    expect(resB.status).toBe(200);
+    expect(resB.body.id).toBe(b.negotiation.id);
+
+    // There is no id param anywhere on this route for a session to
+    // target another negotiation with — swapping cookies is the only
+    // "cross-negotiation" attempt structurally possible, and it still
+    // only ever returns the cookie's own negotiation.
+  });
+
+  test('no negotiation record leaks the buyer\'s target/walk-away values — the field set is narrow by construction', async () => {
+    const a = await loggedInSupplierCookie('Narrow Fields Co');
+    const res = await request(app).get('/api/supplier/negotiation').set('Cookie', a.cookie);
+    expect(res.status).toBe(200);
+    expect(res.body).not.toHaveProperty('pendingReplyAt');
+    expect(res.body).not.toHaveProperty('targetValue');
+    expect(res.body).not.toHaveProperty('walkAwayValue');
+  });
+
+  test('without a supplier session, every route on this router is 401', async () => {
+    const res1 = await request(app).get('/api/supplier/negotiation');
+    expect(res1.status).toBe(401);
+    const res2 = await request(app).get('/api/supplier/negotiation/messages');
+    expect(res2.status).toBe(401);
+    const res3 = await request(app).post('/api/supplier/negotiation/messages').send({ content: 'hi' });
+    expect(res3.status).toBe(401);
+  });
+});
+
+describe('audience-scoped visible_at filter (db/queries/messages.js)', () => {
+  test('a pending bot reply with a future visible_at reaches nobody yet; once visible and not pending, the supplier sees it too', async () => {
+    const { cookie, org, negotiation } = await loggedInSupplierCookie('Audience Filter Co');
+
+    const futureId = await withOrgContext(org.id, async (tx) => {
+      const [row] = await tx.insert(messages).values({
+        orgId: org.id,
+        negotiationId: negotiation.id,
+        role: 'bot',
+        content: 'a pending bot reply not yet due',
+        isPending: true,
+        visibleAt: new Date(Date.now() + 60_000),
+      }).returning();
+      return row.id;
+    });
+
+    const pastVisibleId = await withOrgContext(org.id, async (tx) => {
+      const [row] = await tx.insert(messages).values({
+        orgId: org.id,
+        negotiationId: negotiation.id,
+        role: 'bot',
+        content: 'a settled bot reply, already visible',
+        isPending: false,
+        visibleAt: new Date(Date.now() - 1000),
+      }).returning();
+      return row.id;
+    });
+
+    const supplierList = await request(app).get('/api/supplier/negotiation/messages').set('Cookie', cookie);
+    expect(supplierList.status).toBe(200);
+    const supplierIds = supplierList.body.messages.map((m) => m.id);
+    expect(supplierIds).not.toContain(futureId);
+    expect(supplierIds).toContain(pastVisibleId);
+  });
+
+  test('a pending bot reply IS visible to the buyer\'s (unfiltered) message list', async () => {
+    const { org, negotiation, supplier } = await setupNegotiation('Buyer Sees Pending Co');
+    const pendingId = await withOrgContext(org.id, async (tx) => {
+      const [row] = await tx.insert(messages).values({
+        orgId: org.id,
+        negotiationId: negotiation.id,
+        role: 'bot',
+        content: 'buyer should still see this',
+        isPending: true,
+        visibleAt: new Date(Date.now() + 60_000),
+      }).returning();
+      return row.id;
+    });
+
+    const { listMessages } = await import('../services/messages.js');
+    const rows = await withOrgContext(org.id, (tx) =>
+      listMessages(tx, org.id, negotiation.id, { limit: 100, offset: 0 }),
+    );
+    expect(rows.map((m) => m.id)).toContain(pendingId);
   });
 });
