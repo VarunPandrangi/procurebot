@@ -137,6 +137,30 @@ export const users = pgTable('users', {
   passwordHash: text('password_hash'),
   emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
   lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
+
+  // The org a login or magic-link consumption creates a session against
+  // when the caller hasn't specified one. Exists because `memberships` —
+  // the table that actually answers "which orgs does this user belong
+  // to" — is RLS-scoped to org_id (drizzle/0001_row_level_security.sql),
+  // and login-by-email is exactly the case where no org_id is known yet.
+  // Rather than add another SELECT-only lookup policy (the
+  // supplier-token/invite pattern in drizzle/0003) keyed on user_id —
+  // which would let any caller holding a user's id enumerate every org
+  // they belong to, a wider disclosure than a single-purpose token
+  // lookup — the default org is denormalized onto the one table that
+  // already has no RLS and is already read pre-auth. Set once at signup
+  // (or first magic-link signup) inside the same transaction that creates
+  // the organization, so it is never null for an account created through
+  // the auth flow. Nullable rather than NOT NULL because pre-existing
+  // paths that insert a bare user row — scripts/import-legacy-sqlite.js's
+  // ensureUser, and test/tenant-isolation.test.js's seeded shared user —
+  // predate this column and intentionally create identity-only rows with
+  // no org of their own; login treats null here as "cannot determine a
+  // default org" rather than crashing. ON DELETE SET NULL, not RESTRICT:
+  // this column is a login convenience pointer, not the record of
+  // membership — memberships.orgId is that, and it enforces its own FK.
+  defaultOrgId: uuid('default_org_id').references(() => organizations.id, { onDelete: 'set null' }),
+
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => ({
