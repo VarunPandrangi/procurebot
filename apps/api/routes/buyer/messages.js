@@ -11,6 +11,7 @@ import { buyerSession } from '../../middleware/buyerSession.js';
 import { validateBody, validateParams, validateQuery } from '../../lib/validate.js';
 import { messageCreateSchema, messageUpdateSchema, messageListQuerySchema } from '../../schemas/messages.js';
 import * as messagesService from '../../services/messages.js';
+import { emitNewMessage } from '../../sockets/emit.js';
 
 const router = Router({ mergeParams: true });
 router.use(buyerSession());
@@ -27,6 +28,7 @@ router.get('/', validateParams(negotiationParamsSchema), validateQuery(messageLi
 router.post('/', validateParams(negotiationParamsSchema), validateBody(messageCreateSchema), async (req, res) => {
   const message = await req.withOrg((tx) =>
     messagesService.createMessage(tx, req.ctx.orgId, req.params.id, req.ctx.userId, req.body.content));
+  emitNewMessage(req.app.locals.io, message);
   res.status(201).json(message);
 });
 

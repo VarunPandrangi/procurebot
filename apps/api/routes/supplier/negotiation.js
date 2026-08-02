@@ -12,6 +12,7 @@ import { supplierSession } from '../../middleware/supplierSession.js';
 import { validateBody, validateQuery } from '../../lib/validate.js';
 import { messageCreateSchema, messageListQuerySchema } from '../../schemas/messages.js';
 import * as supplierNegotiation from '../../services/supplierNegotiation.js';
+import { emitNewMessage } from '../../sockets/emit.js';
 
 const router = Router();
 router.use(supplierSession());
@@ -31,6 +32,7 @@ router.get('/messages', validateQuery(messageListQuerySchema), async (req, res) 
 router.post('/messages', validateBody(messageCreateSchema), async (req, res) => {
   const message = await req.withOrg((tx) =>
     supplierNegotiation.createSupplierMessage(tx, req.ctx, req.body.content));
+  emitNewMessage(req.app.locals.io, message);
   res.status(201).json(message);
 });
 

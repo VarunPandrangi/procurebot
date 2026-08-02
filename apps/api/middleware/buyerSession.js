@@ -32,13 +32,16 @@ import { AppError, unauthenticated } from '../lib/errors.js';
 import { hashToken } from '../services/auth/tokens.js';
 
 /**
- * Resolves the session cookie on `req` to `{ ctx, session }` or `null`.
- * Exported separately from the middleware so routes that need the same
- * resolution outside Express's per-request pipeline (none yet) can reuse
- * it without re-deriving it.
+ * Resolves a `{ [cookieName]: value }` map — Express's `req.cookies`, or
+ * the object sockets/index.js parses from the handshake's raw Cookie
+ * header — to `{ ctx, session }` or `null`. Takes a plain cookie map
+ * rather than `req` so the identical resolution runs for the socket.io
+ * handshake, which has no Express `req`: CLAUDE.md requires "the same
+ * session resolution" there, and this is what makes that literally the
+ * same function, not a parallel reimplementation that could drift.
  */
-export async function resolveBuyerSession(req) {
-  const rawToken = req.cookies?.[BUYER_SESSION_COOKIE];
+export async function resolveBuyerSession(cookies) {
+  const rawToken = cookies?.[BUYER_SESSION_COOKIE];
   if (!rawToken) return null;
   const tokenHash = hashToken(rawToken);
 
@@ -84,7 +87,7 @@ export async function resolveBuyerSession(req) {
 export function buyerSession({ required = true } = {}) {
   return async function buyerSessionMiddleware(req, res, next) {
     try {
-      const resolved = await resolveBuyerSession(req);
+      const resolved = await resolveBuyerSession(req.cookies);
       if (!resolved) {
         if (required) return next(unauthenticated());
         req.ctx = null;

@@ -17,8 +17,12 @@ import { unauthenticated } from '../lib/errors.js';
 import { hashToken } from '../services/auth/tokens.js';
 import { SUPPLIER_SESSION_COOKIE } from '../lib/cookies.js';
 
-export async function resolveSupplierSession(req) {
-  const rawToken = req.cookies?.[SUPPLIER_SESSION_COOKIE];
+// Takes a plain `{ [cookieName]: value }` map, not `req` — see
+// middleware/buyerSession.js#resolveBuyerSession for why: this exact
+// function is also what authenticates the socket.io handshake
+// (sockets/index.js), which has no Express req to read req.cookies from.
+export async function resolveSupplierSession(cookies) {
+  const rawToken = cookies?.[SUPPLIER_SESSION_COOKIE];
   if (!rawToken) return null;
 
   const session = await lookupSupplierSession(hashToken(rawToken));
@@ -42,7 +46,7 @@ export async function resolveSupplierSession(req) {
 export function supplierSession() {
   return async function supplierSessionMiddleware(req, res, next) {
     try {
-      const ctx = await resolveSupplierSession(req);
+      const ctx = await resolveSupplierSession(req.cookies);
       if (!ctx) return next(unauthenticated());
       req.ctx = ctx;
       req.withOrg = (fn) => withOrgContext(req.ctx.orgId, fn);
