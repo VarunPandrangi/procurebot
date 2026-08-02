@@ -10,9 +10,22 @@
 // API keys. The console transport's whole job is to make local dev
 // usable without a real provider, so it logs the subject and a short
 // preview of the body — enough to click through to the token link
-// during manual testing — but never the recipient address.
+// during manual testing — but never the recipient address. The body
+// preview is also masked wherever a 6-digit supplier code could appear:
+// a live code sitting in terminal scrollback/log aggregation is a bearer
+// credential for a negotiation, not meaningfully different from the
+// tokens this file already keeps out of print. Set
+// PROCUREBOT_DEV_SHOW_CODES=1 to see the real digits while testing the
+// code-entry flow by hand; it defaults off.
 
 import { Resend } from 'resend';
+
+const SIX_DIGIT_CODE = /\b\d{6}\b/g;
+
+function maskPreview(preview) {
+  if (process.env.PROCUREBOT_DEV_SHOW_CODES === '1') return preview;
+  return preview.replace(SIX_DIGIT_CODE, '******');
+}
 
 let resendClient;
 function getResendClient() {
@@ -37,10 +50,15 @@ async function sendViaResend({ to, from, subject, html, text, replyTo }) {
 }
 
 async function sendViaConsole({ subject, html }) {
-  const preview = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
+  // Generated before the log line, not after, so the id printed here is
+  // the same one persisted to emailProviderMessageId (services/email/index.js)
+  // — a dev can correlate a masked console line back to the DB row
+  // without the raw code ever touching the log.
+  const providerMessageId = `dev-console-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const preview = maskPreview(html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200));
   // eslint-disable-next-line no-console
-  console.log(`[email:dev-console] subject="${subject}" preview="${preview}"`);
-  return { providerMessageId: `dev-console-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, status: 'sent' };
+  console.log(`[email:dev-console] id=${providerMessageId} subject="${subject}" preview="${preview}"`);
+  return { providerMessageId, status: 'sent' };
 }
 
 /**
