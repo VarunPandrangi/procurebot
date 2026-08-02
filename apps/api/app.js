@@ -13,6 +13,8 @@ import { errorMiddleware, notFound } from './lib/errors.js';
 import buyerAuthRoutes from './routes/buyer/auth.js';
 import buyerOrgRoutes from './routes/buyer/org.js';
 import { orgInvitesRouter, publicInvitesRouter } from './routes/buyer/invites.js';
+import buyerNegotiationRoutes from './routes/buyer/negotiations.js';
+import supplierAccessRoutes from './routes/supplier/access.js';
 
 export function createApp() {
   const app = express();
@@ -30,6 +32,8 @@ export function createApp() {
   app.use('/api/org/invites', orgInvitesRouter);
   app.use('/api/org', buyerOrgRoutes);
   app.use('/api/invites', publicInvitesRouter);
+  app.use('/api/negotiations', buyerNegotiationRoutes);
+  app.use('/api/supplier/access', supplierAccessRoutes);
 
   // 404 for anything under /api that no route matched, so an unmatched
   // buyer/supplier resource route and an unmatched method both produce
