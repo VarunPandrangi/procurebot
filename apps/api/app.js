@@ -11,6 +11,8 @@ import cookieParser from 'cookie-parser';
 import { corsMiddleware } from './lib/cors.js';
 import { errorMiddleware, notFound } from './lib/errors.js';
 import buyerAuthRoutes from './routes/buyer/auth.js';
+import buyerOrgRoutes from './routes/buyer/org.js';
+import { orgInvitesRouter, publicInvitesRouter } from './routes/buyer/invites.js';
 
 export function createApp() {
   const app = express();
@@ -25,6 +27,9 @@ export function createApp() {
   });
 
   app.use('/api/auth', buyerAuthRoutes);
+  app.use('/api/org/invites', orgInvitesRouter);
+  app.use('/api/org', buyerOrgRoutes);
+  app.use('/api/invites', publicInvitesRouter);
 
   // 404 for anything under /api that no route matched, so an unmatched
   // buyer/supplier resource route and an unmatched method both produce
