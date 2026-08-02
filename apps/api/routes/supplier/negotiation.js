@@ -13,6 +13,7 @@ import { validateBody, validateQuery } from '../../lib/validate.js';
 import { messageCreateSchema, messageListQuerySchema } from '../../schemas/messages.js';
 import * as supplierNegotiation from '../../services/supplierNegotiation.js';
 import { emitNewMessage } from '../../sockets/emit.js';
+import { runBotTurn } from '../../services/botTurn.js';
 
 const router = Router();
 router.use(supplierSession());
@@ -34,6 +35,30 @@ router.post('/messages', validateBody(messageCreateSchema), async (req, res) => 
     supplierNegotiation.createSupplierMessage(tx, req.ctx, req.body.content));
   emitNewMessage(req.app.locals.io, message);
   res.status(201).json(message);
+
+  // The bot turn runs AFTER the response. It makes two model calls and
+  // schedules its reply up to 180 seconds out, so making the supplier's
+  // POST wait on it would couple their UI to our provider's latency for
+  // no benefit — the reply is deliberately not immediate anyway.
+  //
+  // The .catch is mandatory, not defensive: an unhandled rejection after
+  // the response has been sent takes the process down. runBotTurn never
+  // sends anything to the supplier on a failure path, so swallowing here
+  // costs a turn, never a leak. The reason is logged without negotiation
+  // content, per CLAUDE.md.
+  //
+  // This is fire-and-forget in one process: a crash between the response
+  // and the turn completing loses that turn silently. A durable job queue
+  // is the fix, and is deliberately not in this change.
+  runBotTurn({
+    orgId: req.ctx.orgId,
+    negotiationId: req.ctx.negotiationId,
+    triggerMessageId: message.id,
+    io: req.app.locals.io,
+  }).catch((err) => {
+    // eslint-disable-next-line no-console
+    console.error('[botTurn] failed:', err.message);
+  });
 });
 
 export default router;

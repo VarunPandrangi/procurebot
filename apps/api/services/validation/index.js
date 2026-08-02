@@ -181,11 +181,23 @@ export function validateRendition(text, {
   // 52% of bot messages said "our target". These get their own reason
   // codes rather than falling through to UNSANCTIONED_NUMBER because
   // knowing WHICH leak fired is the point of storing rejections.
+  // A number the SUPPLIER has already put on the table cannot be leaked
+  // by repeating it — they said it first. Without this exemption the bot
+  // could never confirm a deal struck at exactly the buyer's target
+  // ("agreed at 100.00" would trip TARGET_VALUE_DISCLOSED), which is both
+  // the best outcome available and the one moment quoting the number is
+  // unavoidable. The exemption is narrow: it applies only to values the
+  // caller passes in quotableValues, which the orchestrator populates
+  // from the supplier's own extracted position, never from our own.
+  const supplierOffered = new Set(quotableValues.map((q) => q.value));
+
   for (const issue of issues) {
-    if (containsValueAsNumber(trimmed, issue.targetValue, issue.valueScale)) {
+    if (!supplierOffered.has(issue.targetValue)
+      && containsValueAsNumber(trimmed, issue.targetValue, issue.valueScale)) {
       reasons.push({ code: 'TARGET_VALUE_DISCLOSED', detail: `${issue.issueKey} target appears in the text` });
     }
-    if (containsValueAsNumber(trimmed, issue.walkAwayValue, issue.valueScale)) {
+    if (!supplierOffered.has(issue.walkAwayValue)
+      && containsValueAsNumber(trimmed, issue.walkAwayValue, issue.valueScale)) {
       reasons.push({ code: 'WALKAWAY_VALUE_DISCLOSED', detail: `${issue.issueKey} walk-away appears in the text` });
     }
   }

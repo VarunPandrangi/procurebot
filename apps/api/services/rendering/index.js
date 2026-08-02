@@ -149,6 +149,15 @@ export async function renderMove({
   providerConfig = resolveProviderConfig(),
   random = Math.random,
   now = new Date(),
+  // The schedule is a property of the DECISION, not of the prose — it is
+  // persisted on policy_decisions.chosenDelaySeconds. The orchestrator
+  // draws it once, records it, and passes it here, so the number stored
+  // against the decision is the number the message actually got. When
+  // renderMove is used standalone (its own tests) it falls back to
+  // drawing its own; when both drew independently the persisted delay
+  // described a different draw than the delivered message, which is a
+  // silent audit-trail lie.
+  schedule = null,
 }) {
   const system = buildSystemPrompt({ move: decision.move, supplierLastMessageLength });
   const user = buildUserPrompt({
@@ -223,7 +232,8 @@ export async function renderMove({
       });
 
       if (verdict.ok) {
-        const { visibleAt, delaySeconds } = visibleAtFor(decision.move, { now, random });
+        const { visibleAt, delaySeconds } = schedule
+          ?? visibleAtFor(decision.move, { now, random });
         return { ok: true, text, visibleAt, delaySeconds, attempts: attempt };
       }
 
