@@ -2,13 +2,14 @@
 //
 // The only place in this codebase allowed to open a database connection
 // capable of touching a tenant-scoped table. There is no exported `db`
-// singleton and no exported raw `sql` client — the only two ways to get a
-// query handle are `withOrgContext(orgId, fn)` and
-// `withNewOrganization({name, slug}, fn)`, and both hand out a handle
-// that only exists inside a transaction where the org context has
-// already been established before `fn` runs. A route handler that wants
-// to query the database has no path to do so that skips setting
-// `app.org_id` — the tenant-isolation checklist's rule 1 ("every query
+// singleton and no exported raw `sql` client — the ways to get a query
+// handle are `withOrgContext(orgId, fn)`, `withNewOrganization({name,
+// slug}, fn)`, `withIdentityContext(fn)`, and the `lookup*` functions
+// below, and every one of them hands out a handle that only exists inside
+// a transaction where the caller's authority has already been established
+// before `fn` runs. A route handler that wants to query the database has
+// no path to do so that skips setting `app.org_id` for anything
+// tenant-scoped — the tenant-isolation checklist's rule 1 ("every query
 // filters org_id, sourced from req.ctx.orgId") is enforced here
 // structurally, not by convention.
 //
@@ -26,12 +27,47 @@
 // the first version of the RLS smoke test silently passed every isolation
 // check while connected as the (superuser, by default in the official
 // postgres Docker image) migration role.
+//
+// --- The narrow widening (added alongside drizzle/0003_auth_lookup_policies.sql) ---
+//
+// Everything above this point assumes a caller already knows which org it
+// is. Several real flows don't, by construction, until they've read a row:
+// logging in by email, resuming a buyer session from a cookie, a supplier
+// clicking an emailed link, a teammate accepting an invite, the Resend
+// delivery webhook. Each of these needs to *find* the org before it has
+// one to scope by.
+//
+// Two additions, both narrow on purpose:
+//
+// `withIdentityContext(fn)` runs `fn` in a transaction with NO org context
+// set at all. It is safe by construction, not by caller discipline: every
+// tenant-scoped table's RLS policy is `org_id = NULLIF(current_setting(
+// 'app.org_id', true), '')::uuid`, and with the GUC never touched (or
+// touched-then-cleared on a reused pooled connection — see 0001's header
+// for why that also collapses to NULL) that comparison is `org_id = NULL`,
+// which is never true. A query against `negotiations` through this
+// context returns zero rows; it cannot return someone else's rows. Use it
+// only for the tables that have no RLS at all — `users`, `user_sessions`,
+// `email_verification_tokens`, `magic_link_tokens` — where that is
+// correct, not merely harmless.
+//
+// The four `lookup*` functions each resolve exactly one row from a
+// specific RLS-protected table by the exact secret that identifies it —
+// a token hash, a session hash, a provider message id — via one of the
+// SELECT-only permissive policies in 0003. Postgres combines multiple
+// permissive policies on the same table with OR, so these widen what an
+// unscoped connection can SELECT without touching INSERT/UPDATE/DELETE at
+// all; every write still goes through `withOrgContext(orgId, …)` under
+// ordinary `tenant_isolation`, using the `orgId` the lookup returned.
+// Knowledge of the token is the authorization for the lookup, and nothing
+// more — none of these functions do any work beyond resolving the org;
+// callers hand off to `withOrgContext` immediately after.
 
 import 'dotenv/config';
 import postgres from 'postgres';
 import { randomUUID } from 'node:crypto';
 import { drizzle } from 'drizzle-orm/postgres-js';
-import { sql as rawSql } from 'drizzle-orm';
+import { sql as rawSql, eq } from 'drizzle-orm';
 import * as schema from './schema.js';
 
 if (!process.env.APP_DATABASE_URL) {
@@ -157,6 +193,99 @@ export async function withNewOrganization({ name, slug, planKey }, fn) {
     await setOrgContext(tx, orgId);
     const org = { id: orgId, name, slug, planKey: planKey ?? 'free' };
     return fn(tx, org);
+  });
+}
+
+/**
+ * Run `fn(tx)` in a transaction with no org context set. Permitted uses
+ * are the tables that carry no RLS at all — `users`, `user_sessions`,
+ * `email_verification_tokens`, `magic_link_tokens` — because a caller
+ * resolving identity (login by email, resuming a session from a cookie)
+ * has no `orgId` yet to scope by. Nothing about this function grants
+ * access to a tenant-scoped table; RLS makes that structurally
+ * impossible rather than merely undocumented. See the file header.
+ */
+export async function withIdentityContext(fn) {
+  return db.transaction(async (tx) => fn(tx));
+}
+
+// Sets a lookup GUC for exactly this transaction, the same `set_config(...,
+// true)` pattern `setOrgContext` uses and for the same reason — the value
+// is a normal bind parameter, never string-interpolated into SQL text.
+// `name` is one of the four fixed literal GUC names below, never a value
+// derived from a request, so binding it too costs nothing and rules out
+// a class of mistake even though it isn't attacker-controlled today.
+async function setLookupContext(tx, name, value) {
+  await tx.execute(rawSql`select set_config(${name}, ${value}, true)`);
+}
+
+/**
+ * Resolve a supplier access-link token by its hash. Returns the full row
+ * (including `codeHash`, needed to verify a submitted 6-digit code) or
+ * `null`. Callers immediately re-enter through `withOrgContext(row.orgId,
+ * …)` for anything beyond this lookup — see drizzle/0003's
+ * `lookup_by_token_hash` policy on `supplier_access_tokens`.
+ */
+export async function lookupSupplierAccessToken(tokenHash) {
+  if (!tokenHash) return null;
+  return db.transaction(async (tx) => {
+    await setLookupContext(tx, 'app.lookup_token_hash', tokenHash);
+    const [row] = await tx.select().from(schema.supplierAccessTokens)
+      .where(eq(schema.supplierAccessTokens.tokenHash, tokenHash));
+    return row ?? null;
+  });
+}
+
+/**
+ * Resolve a supplier's durable session by its token hash. See
+ * drizzle/0003's `lookup_by_session_token_hash` policy on
+ * `supplier_sessions`.
+ */
+export async function lookupSupplierSession(sessionTokenHash) {
+  if (!sessionTokenHash) return null;
+  return db.transaction(async (tx) => {
+    await setLookupContext(tx, 'app.lookup_session_token_hash', sessionTokenHash);
+    const [row] = await tx.select().from(schema.supplierSessions)
+      .where(eq(schema.supplierSessions.sessionTokenHash, sessionTokenHash));
+    return row ?? null;
+  });
+}
+
+/**
+ * Resolve a teammate invite by its token hash. See drizzle/0003's
+ * `lookup_by_token_hash` policy on `org_invites`.
+ */
+export async function lookupOrgInvite(tokenHash) {
+  if (!tokenHash) return null;
+  return db.transaction(async (tx) => {
+    await setLookupContext(tx, 'app.lookup_invite_token_hash', tokenHash);
+    const [row] = await tx.select().from(schema.orgInvites)
+      .where(eq(schema.orgInvites.tokenHash, tokenHash));
+    return row ?? null;
+  });
+}
+
+/**
+ * Resolve the row an email delivery-status webhook event refers to, by
+ * the provider's message id. Delivery events can land against either
+ * `supplier_access_tokens` (a supplier invite or code email) or
+ * `org_invites` (a teammate invite) — this checks both under one GUC,
+ * since drizzle/0003 gives both tables a `lookup_by_email_provider_
+ * message_id` policy keyed on the same setting name. Returns `{ table,
+ * row }` or `null`; the caller re-enters through `withOrgContext(row.orgId,
+ * …)` to apply the status update.
+ */
+export async function lookupEmailTarget(providerMessageId) {
+  if (!providerMessageId) return null;
+  return db.transaction(async (tx) => {
+    await setLookupContext(tx, 'app.lookup_email_provider_message_id', providerMessageId);
+    const [supplierTokenRow] = await tx.select().from(schema.supplierAccessTokens)
+      .where(eq(schema.supplierAccessTokens.emailProviderMessageId, providerMessageId));
+    if (supplierTokenRow) return { table: 'supplier_access_tokens', row: supplierTokenRow };
+    const [inviteRow] = await tx.select().from(schema.orgInvites)
+      .where(eq(schema.orgInvites.emailProviderMessageId, providerMessageId));
+    if (inviteRow) return { table: 'org_invites', row: inviteRow };
+    return null;
   });
 }
 
