@@ -14,6 +14,8 @@ import buyerAuthRoutes from './routes/buyer/auth.js';
 import buyerOrgRoutes from './routes/buyer/org.js';
 import { orgInvitesRouter, publicInvitesRouter } from './routes/buyer/invites.js';
 import buyerNegotiationRoutes from './routes/buyer/negotiations.js';
+import buyerIssueRoutes from './routes/buyer/issues.js';
+import buyerMessageRoutes from './routes/buyer/messages.js';
 import supplierAccessRoutes from './routes/supplier/access.js';
 
 export function createApp() {
@@ -32,6 +34,12 @@ export function createApp() {
   app.use('/api/org/invites', orgInvitesRouter);
   app.use('/api/org', buyerOrgRoutes);
   app.use('/api/invites', publicInvitesRouter);
+  // Mounted before the general /:id routes so the sub-resource paths
+  // resolve their own routers; Express's single-segment :id param
+  // wouldn't actually collide with a two-segment path like
+  // /:id/issues, but there's no reason to rely on that.
+  app.use('/api/negotiations/:id/issues', buyerIssueRoutes);
+  app.use('/api/negotiations/:id/messages', buyerMessageRoutes);
   app.use('/api/negotiations', buyerNegotiationRoutes);
   app.use('/api/supplier/access', supplierAccessRoutes);
 

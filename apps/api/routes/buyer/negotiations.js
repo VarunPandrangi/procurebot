@@ -1,32 +1,88 @@
 // apps/api/routes/buyer/negotiations.js
-//
-// Starts with just the reissue-access action, which commit 6 (supplier
-// access) needs. Commit 7 extends this same file with full negotiation
-// CRUD — kept as one file per resource, per the plan, rather than a
-// throwaway name that gets replaced.
 
 import { Router } from 'express';
-import { z } from 'zod';
-import { buyerSession, requireRole } from '../../middleware/buyerSession.js';
-import { validateParams } from '../../lib/validate.js';
+import { buyerSession, requireRole, requireVerifiedEmail } from '../../middleware/buyerSession.js';
+import { validateBody, validateParams, validateQuery } from '../../lib/validate.js';
+import {
+  negotiationCreateSchema,
+  negotiationReplaceSchema,
+  negotiationPatchSchema,
+  negotiationListQuerySchema,
+  negotiationCloseSchema,
+  negotiationIdParamsSchema,
+} from '../../schemas/negotiations.js';
+import * as negotiationsService from '../../services/negotiations.js';
 import * as supplierAccess from '../../services/supplierAccess.js';
 
 const router = Router();
 router.use(buyerSession());
 
-const negotiationParamsSchema = z.object({ id: z.uuid() });
+router.get('/', validateQuery(negotiationListQuerySchema), async (req, res) => {
+  const { rows, total } = await req.withOrg((tx) =>
+    negotiationsService.listNegotiations(tx, req.ctx.orgId, req.validatedQuery));
+  res.status(200).json({ negotiations: rows, total });
+});
+
+router.post('/', validateBody(negotiationCreateSchema), async (req, res) => {
+  const { negotiation } = await req.withOrg((tx) =>
+    negotiationsService.createNegotiation(tx, req.ctx.orgId, req.ctx.userId, req.body));
+  res.status(201).json(negotiation);
+});
+
+router.get('/:id', validateParams(negotiationIdParamsSchema), async (req, res) => {
+  const negotiation = await req.withOrg((tx) =>
+    negotiationsService.getNegotiationForOrg(tx, req.ctx.orgId, req.params.id));
+  res.status(200).json(negotiation);
+});
+
+router.put('/:id', validateParams(negotiationIdParamsSchema), validateBody(negotiationReplaceSchema), async (req, res) => {
+  const negotiation = await req.withOrg((tx) =>
+    negotiationsService.replaceNegotiation(tx, req.ctx.orgId, req.params.id, req.body));
+  res.status(200).json(negotiation);
+});
+
+router.patch('/:id', validateParams(negotiationIdParamsSchema), validateBody(negotiationPatchSchema), async (req, res) => {
+  const negotiation = await req.withOrg((tx) =>
+    negotiationsService.patchNegotiation(tx, req.ctx.orgId, req.params.id, req.body));
+  res.status(200).json(negotiation);
+});
+
+router.delete('/:id', validateParams(negotiationIdParamsSchema), async (req, res) => {
+  await req.withOrg((tx) => negotiationsService.softDeleteNegotiation(tx, req.ctx.orgId, req.params.id, req.ctx.userId));
+  res.status(204).end();
+});
+
+router.post(
+  '/:id/send',
+  requireVerifiedEmail,
+  validateParams(negotiationIdParamsSchema),
+  async (req, res) => {
+    const result = await req.withOrg((tx) => negotiationsService.sendNegotiation(tx, req.ctx.orgId, req.params.id));
+    // rawToken/rawCode are intentionally not returned — commit 10 emails them.
+    res.status(200).json({ negotiation: result.negotiation });
+  },
+);
+
+router.post(
+  '/:id/close',
+  validateParams(negotiationIdParamsSchema),
+  validateBody(negotiationCloseSchema),
+  async (req, res) => {
+    const negotiation = await req.withOrg((tx) =>
+      negotiationsService.closeNegotiation(tx, req.ctx.orgId, req.params.id, req.body.outcomeReason, req.ctx.userId));
+    res.status(200).json(negotiation);
+  },
+);
 
 router.post(
   '/:id/reissue-access',
   requireRole('owner', 'admin'),
-  validateParams(negotiationParamsSchema),
+  validateParams(negotiationIdParamsSchema),
   async (req, res) => {
     await req.withOrg((tx) => supplierAccess.reissueAccess(tx, {
       orgId: req.ctx.orgId,
       negotiationId: req.params.id,
     }));
-    // rawToken/rawCode are intentionally not returned here — commit 10
-    // emails the new link and code, the same as every other invite.
     res.status(200).json({ status: 'ok' });
   },
 );
