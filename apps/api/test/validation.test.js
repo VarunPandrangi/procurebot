@@ -153,6 +153,16 @@ describe('style constraints, each from a measured production failure', () => {
     expect(codes(r)).not.toContain('BANNED_OPENER');
   });
 
+  test('catches a gratitude opener wrapped in markdown decoration', () => {
+    // Caught by test/rendering.test.js: this tripped only MARKDOWN, so a
+    // regeneration that dropped the asterisks would have passed with the
+    // tell intact.
+    expect(codes(check('**Thank you for** the revised quote. We can do 109.50.')))
+      .toContain('BANNED_OPENER');
+    expect(codes(check('> We appreciate the detail. 109.50 works.')))
+      .toContain('BANNED_OPENER');
+  });
+
   test('rejects a message longer than twice the supplier\'s — they averaged 70 chars, the bot 656', () => {
     // Roughly the production average the audit measured, against a
     // supplier message of exactly the production average.

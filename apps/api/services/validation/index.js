@@ -229,7 +229,12 @@ export function validateRendition(text, {
     }
   }
 
-  const lower = trimmed.toLowerCase();
+  // Decoration is stripped before the opener check so that
+  // "**Thank you for** the quote" is caught as the gratitude opener it
+  // is. Without this it only tripped MARKDOWN, and a regeneration that
+  // merely dropped the asterisks would sail through on the next attempt
+  // with the tell intact.
+  const lower = trimmed.toLowerCase().replace(/^[\s*_`>#-]+/, '');
   for (const opener of BANNED_OPENERS) {
     if (lower.startsWith(opener)) {
       reasons.push({ code: 'BANNED_OPENER', detail: `opens with "${opener}"` });
