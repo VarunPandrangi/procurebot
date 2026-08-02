@@ -12,7 +12,13 @@
 export const BUYER_SESSION_COOKIE = 'pb_session';
 export const SUPPLIER_SESSION_COOKIE = 'pb_supplier_session';
 
-const isProduction = process.env.NODE_ENV === 'production';
+// A function, not a module-load-time const: NODE_ENV never changes
+// during a real process's lifetime, but a live read costs nothing and
+// is what makes the conditional itself testable — flipping
+// process.env.NODE_ENV per test doesn't require a module-cache reset.
+function isProduction() {
+  return process.env.NODE_ENV === 'production';
+}
 
 // path is deliberately '/', not scoped to '/api/buyer' or '/api/supplier'
 // — the supplier cookie in particular must be sent on the socket.io
@@ -23,7 +29,7 @@ export function cookieOptions(maxAgeMs) {
   return {
     httpOnly: true,
     sameSite: 'lax',
-    secure: isProduction,
+    secure: isProduction(),
     path: '/',
     maxAge: maxAgeMs,
   };
@@ -33,7 +39,7 @@ export function clearedCookieOptions() {
   return {
     httpOnly: true,
     sameSite: 'lax',
-    secure: isProduction,
+    secure: isProduction(),
     path: '/',
   };
 }
