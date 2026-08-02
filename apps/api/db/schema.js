@@ -166,6 +166,155 @@ export const memberships = pgTable('memberships', {
 }));
 
 // ---------------------------------------------------------------------------
+// user_sessions — the buyer-side session store.
+//
+// Deliberately has NO row-level security, for the same reason `users`
+// doesn't (see drizzle/0001_row_level_security.sql): the session row is
+// what *tells* the application which organization to scope to, so it must
+// be readable before any org context exists. `activeOrgId` is the org the
+// session is currently acting as; it is written at login and at explicit
+// org switch, and it is the ONLY source `req.ctx.orgId` is ever derived
+// from.
+//
+// Only the SHA-256 of the session token is stored. The raw value exists in
+// exactly two places — the httpOnly cookie in the user's browser, and the
+// variable holding it for the microseconds between generation and
+// Set-Cookie. A database dump does not grant anyone a session.
+//
+// Session fixation: login and magic-link consumption always INSERT a new
+// row and revoke whatever session the request arrived with. A pre-auth
+// token is never promoted to an authenticated one.
+// ---------------------------------------------------------------------------
+
+export const userSessions = pgTable('user_sessions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  activeOrgId: uuid('active_org_id').notNull().references(() => organizations.id, { onDelete: 'restrict' }),
+
+  sessionTokenHash: text('session_token_hash').notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
+  revokedAt: timestamp('revoked_at', { withTimezone: true }),
+
+  ip: text('ip'),
+  userAgent: text('user_agent'),
+
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  tokenHashUnique: unique('user_sessions_session_token_hash_key').on(t.sessionTokenHash),
+  userIdx: index('user_sessions_user_id_idx').on(t.userId),
+  expiresIdx: index('user_sessions_expires_at_idx').on(t.expiresAt),
+}));
+
+// ---------------------------------------------------------------------------
+// email_verification_tokens — verification is deferred, not skipped
+// (docs/DESIGN-PRINCIPLES.md: "Verify email later — after first value, not
+// before it"). The user reaches the product unverified; `users.
+// emailVerifiedAt` gates exactly two actions, inviting a teammate and
+// sending a real negotiation.
+//
+// No RLS: not organization-scoped, and consumed by a click from an email
+// client that carries no session.
+// ---------------------------------------------------------------------------
+
+export const emailVerificationTokens = pgTable('email_verification_tokens', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  consumedAt: timestamp('consumed_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  tokenHashUnique: unique('email_verification_tokens_token_hash_key').on(t.tokenHash),
+  userIdx: index('email_verification_tokens_user_id_idx').on(t.userId),
+}));
+
+// ---------------------------------------------------------------------------
+// magic_link_tokens — passwordless login, and passwordless signup.
+//
+// Keyed on `email`, NOT on `userId`, and this is the load-bearing detail.
+// docs/DESIGN-PRINCIPLES.md's signup flow is "email + password, or 'email
+// me a link'" on screen 1, and "company name" on screen 2. If this table
+// referenced a user row, requesting a magic link for an unknown address
+// would have to create that user first — and a user would then exist with
+// no organization, breaking the invariant that a user always belongs to at
+// least one org.
+//
+// Keyed on email instead, the flow stays honest: the token proves control
+// of an inbox and nothing else. On consumption, a known address gets a
+// session; an unknown address must also supply a company name, and user +
+// organization + membership are created together in one transaction.
+//
+// No RLS: pre-authentication by definition, and not organization-scoped.
+// ---------------------------------------------------------------------------
+
+export const magicLinkTokens = pgTable('magic_link_tokens', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  email: text('email').notNull(),
+  tokenHash: text('token_hash').notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  consumedAt: timestamp('consumed_at', { withTimezone: true }),
+  requestIp: text('request_ip'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  tokenHashUnique: unique('magic_link_tokens_token_hash_key').on(t.tokenHash),
+  emailIdx: index('magic_link_tokens_email_idx').on(t.email),
+  emailLowercase: check('magic_link_tokens_email_lowercase_ck', sql`${t.email} = lower(${t.email})`),
+}));
+
+// ---------------------------------------------------------------------------
+// org_invites — teammate invitations.
+//
+// A separate table rather than a "pending membership" row, because
+// `memberships.userId` is NOT NULL with a foreign key to `users`: an
+// invitation to an address that has never signed up has nowhere to live in
+// that table without inventing a half-real user row. Keeping `users`
+// meaning "a person who has actually authenticated" is worth one extra
+// table — it keeps every future login, email, and member-count query from
+// having to distinguish real users from placeholders.
+//
+// Tenant-scoped, so it carries org_id and gets the ordinary
+// tenant_isolation policy. But acceptance happens from an email link with
+// no session and no org context, so it also gets a SELECT-only lookup
+// policy keyed on the token hash — see
+// drizzle/0003_auth_lookup_policies.sql.
+// ---------------------------------------------------------------------------
+
+export const orgInvites = pgTable('org_invites', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orgId: uuid('org_id').notNull().references(() => organizations.id, { onDelete: 'restrict' }),
+  email: text('email').notNull(),
+  role: membershipRole('role').notNull().default('member'),
+
+  tokenHash: text('token_hash').notNull(),
+  invitedByUserId: uuid('invited_by_user_id').notNull().references(() => users.id),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+
+  acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+  acceptedByUserId: uuid('accepted_by_user_id').references(() => users.id),
+  revokedAt: timestamp('revoked_at', { withTimezone: true }),
+
+  // Same delivery-state columns supplier_access_tokens already carries, so
+  // the Resend webhook can update either table through one code path.
+  emailStatus: emailDeliveryStatus('email_status').notNull().default('queued'),
+  emailProviderMessageId: text('email_provider_message_id'),
+  emailSentAt: timestamp('email_sent_at', { withTimezone: true }),
+  emailDeliveredAt: timestamp('email_delivered_at', { withTimezone: true }),
+
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => ({
+  orgIdx: index('org_invites_org_id_idx').on(t.orgId),
+  tokenHashUnique: unique('org_invites_token_hash_key').on(t.tokenHash),
+  providerMessageIdx: index('org_invites_email_provider_message_id_idx').on(t.emailProviderMessageId),
+  // One outstanding invite per address per org. Partial, so re-inviting
+  // someone whose earlier invite was accepted or revoked is allowed.
+  oneOutstandingPerEmail: uniqueIndex('org_invites_one_outstanding_per_email_idx')
+    .on(t.orgId, t.email)
+    .where(sql`${t.acceptedAt} is null and ${t.revokedAt} is null`),
+  emailLowercase: check('org_invites_email_lowercase_ck', sql`${t.email} = lower(${t.email})`),
+}));
+
+// ---------------------------------------------------------------------------
 // supplier_contacts — scoped per buyer organization. NEVER globally unique
 // on email. Two organizations negotiating with the same real-world vendor
 // must produce two independent rows that never join — deduplicating
@@ -295,6 +444,16 @@ export const negotiations = pgTable('negotiations', {
 
   isDemo: boolean('is_demo').notNull().default(false),
 
+  // Soft delete. `concession_ledger` references negotiations ON DELETE
+  // RESTRICT, so a hard DELETE of a negotiation that reached the policy
+  // engine fails at the database — and destroying the ledger would be the
+  // wrong outcome anyway for a system holding other companies' commercial
+  // terms. DELETE /negotiations/:id sets this column and closes the
+  // negotiation; every buyer-facing query filters `deleted_at is null`,
+  // and a deleted negotiation is a 404 thereafter, exactly like a
+  // negotiation in another organization.
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+
   openedAt: timestamp('opened_at', { withTimezone: true }),
   concludedAt: timestamp('concluded_at', { withTimezone: true }),
   concludedByActorType: actorType('concluded_by_actor_type'),
@@ -306,6 +465,11 @@ export const negotiations = pgTable('negotiations', {
 }, (t) => ({
   orgIdx: index('negotiations_org_id_idx').on(t.orgId),
   statusIdx: index('negotiations_org_id_status_idx').on(t.orgId, t.status),
+  // The list query every buyer sees on every page load: an org's
+  // negotiations that have not been soft-deleted.
+  liveIdx: index('negotiations_org_id_not_deleted_idx')
+    .on(t.orgId, t.status)
+    .where(sql`${t.deletedAt} is null`),
   // Referenced by negotiation_issues, messages, extractions,
   // policy_decisions, concession_ledger, supplier_access_tokens,
   // supplier_sessions via composite (id, orgId) foreign keys.

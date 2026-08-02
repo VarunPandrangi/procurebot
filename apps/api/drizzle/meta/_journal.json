@@ -15,6 +15,20 @@
       "when": 1785604295766,
       "tag": "0001_row_level_security",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1785639216840,
+      "tag": "0002_auth_sessions_and_invites",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1785639400000,
+      "tag": "0003_auth_lookup_policies",
+      "breakpoints": true
     }
   ]
 }
