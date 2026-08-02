@@ -185,3 +185,91 @@ describe('last-owner protection', () => {
     expect(res.body.error.code).toBe('LAST_OWNER');
   });
 });
+
+// .claude/rules/tenant-isolation.md: every route touching tenant data
+// needs a same-file 404 proof, org A's own ids alongside the cross-org
+// ids. routes-tenant-isolation.test.js covers negotiations/issues/messages;
+// these three routes live in org.js/invites.js instead, so they get their
+// own matrix here rather than being silently left out. Each cell builds
+// its own fresh fixture — a membership fixture consumed by DELETE can't
+// be reused by a later PATCH cell.
+describe('cross-org 404: org members and invites', () => {
+  async function addAcceptedMember(ownerCookie, orgId, label) {
+    const meRes = await request(app).get('/api/auth/me').set('Cookie', ownerCookie);
+    const invitesService = await import('../services/invites.js');
+    const { withOrgContext } = await import('../db/client.js');
+    const memberEmail = uniqueEmail(label);
+    const { rawToken } = await withOrgContext(orgId, (tx) =>
+      invitesService.createInvite(tx, {
+        orgId, email: memberEmail, role: 'member', invitedByUserId: meRes.body.userId, planKey: 'free',
+      }),
+    );
+    const acceptRes = await request(app).post(`/api/invites/${rawToken}/accept`)
+      .send({ password: 'a brand new password' });
+    expect(acceptRes.status).toBe(200);
+    const membersRes = await request(app).get('/api/org/members').set('Cookie', ownerCookie);
+    const membership = membersRes.body.members.find((m) => m.email === memberEmail);
+    return membership.membershipId;
+  }
+
+  async function createPendingInvite(ownerCookie, label) {
+    const res = await request(app).post('/api/org/invites').set('Cookie', ownerCookie)
+      .send({ email: uniqueEmail(label), role: 'member' });
+    expect(res.status).toBe(201);
+    return res.body.id;
+  }
+
+  test('PATCH /api/org/members/:membershipId — org B\'s membership is 404 to org A', async () => {
+    const orgA = await signupAndVerify('Member Patch Cross A');
+    const orgB = await signupAndVerify('Member Patch Cross B');
+    const targetId = await addAcceptedMember(orgB.cookie, orgB.orgId, 'patch-cross-target');
+
+    const res = await request(app).patch(`/api/org/members/${targetId}`).set('Cookie', orgA.cookie)
+      .send({ role: 'admin' });
+    expect(res.status).toBe(404);
+  });
+
+  test('control: PATCH /api/org/members/:membershipId on org A\'s own member succeeds', async () => {
+    const orgA = await signupAndVerify('Member Patch Control');
+    const targetId = await addAcceptedMember(orgA.cookie, orgA.orgId, 'patch-own-target');
+
+    const res = await request(app).patch(`/api/org/members/${targetId}`).set('Cookie', orgA.cookie)
+      .send({ role: 'admin' });
+    expect(res.status).toBe(200);
+    expect(res.body.role).toBe('admin');
+  });
+
+  test('DELETE /api/org/members/:membershipId — org B\'s membership is 404 to org A', async () => {
+    const orgA = await signupAndVerify('Member Delete Cross A');
+    const orgB = await signupAndVerify('Member Delete Cross B');
+    const targetId = await addAcceptedMember(orgB.cookie, orgB.orgId, 'delete-cross-target');
+
+    const res = await request(app).delete(`/api/org/members/${targetId}`).set('Cookie', orgA.cookie);
+    expect(res.status).toBe(404);
+  });
+
+  test('control: DELETE /api/org/members/:membershipId on org A\'s own member succeeds', async () => {
+    const orgA = await signupAndVerify('Member Delete Control');
+    const targetId = await addAcceptedMember(orgA.cookie, orgA.orgId, 'delete-own-target');
+
+    const res = await request(app).delete(`/api/org/members/${targetId}`).set('Cookie', orgA.cookie);
+    expect(res.status).toBe(204);
+  });
+
+  test('DELETE /api/org/invites/:inviteId — org B\'s invite is 404 to org A', async () => {
+    const orgA = await signupAndVerify('Invite Delete Cross A');
+    const orgB = await signupAndVerify('Invite Delete Cross B');
+    const inviteId = await createPendingInvite(orgB.cookie, 'invite-delete-cross');
+
+    const res = await request(app).delete(`/api/org/invites/${inviteId}`).set('Cookie', orgA.cookie);
+    expect(res.status).toBe(404);
+  });
+
+  test('control: DELETE /api/org/invites/:inviteId on org A\'s own invite succeeds', async () => {
+    const orgA = await signupAndVerify('Invite Delete Control');
+    const inviteId = await createPendingInvite(orgA.cookie, 'invite-delete-own');
+
+    const res = await request(app).delete(`/api/org/invites/${inviteId}`).set('Cookie', orgA.cookie);
+    expect(res.status).toBe(204);
+  });
+});
