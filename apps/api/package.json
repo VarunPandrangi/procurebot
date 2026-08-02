@@ -13,6 +13,7 @@
     "db:migrate": "node db/migrate.js",
     "db:studio": "drizzle-kit studio",
     "import:legacy": "node scripts/import-legacy-sqlite.js",
+    "replay": "node scripts/replay.js",
     "test": "vitest run"
   },
   "dependencies": {
