@@ -276,7 +276,52 @@ export function decide(state) {
     });
   }
 
-  // ---- 6. Reciprocity: we moved last and they have not. -------------
+  // ---- 6. Stalemate: walk mid-negotiation. --------------------------
+  //
+  // Placed AFTER accept and escalate — never walk away from an offer that
+  // is acceptable or nearly so — and BEFORE MESO, reciprocity and
+  // concede, because continuing to work a dead negotiation is the cost
+  // this branch exists to stop. assertProfile guarantees
+  // stalemateRounds > mesoAfterStallRounds, so MESO has always had its
+  // turn by the time this can fire.
+  //
+  // Without this the engine only ever walked once the deadline passed or
+  // the rounds ran out, which meant it never walked mid-negotiation
+  // however bad the offer was.
+  const roundsSinceTheyMoved = round - (state.ledger.lastReceivedRound ?? 0);
+  const weHaveConceded = state.ledger.givenCount > 0;
+
+  // Rule A: they have stopped moving while we have been paying.
+  if (weHaveConceded
+    && state.ledger.receivedCount >= 0
+    && roundsSinceTheyMoved >= profile.stalemateRounds) {
+    return move('walk_away', {
+      ...metrics,
+      sanctionedValues: {},
+      rationaleCode: 'STALEMATE_NO_MOVEMENT',
+      rationale: `We have conceded ${state.ledger.givenCount} time(s) and they have not moved for `
+        + `${roundsSinceTheyMoved} round(s), past this profile's limit of ${profile.stalemateRounds}. `
+        + 'Continuing to pay for silence trains the counterparty to wait.',
+    });
+  }
+
+  // Rule B: parked far below the floor and not moving. Does not require
+  // us to have conceded — a supplier who opens hopelessly low and stays
+  // there costs rounds whether or not we have paid anything yet.
+  if (breaches.length > 0
+    && theirUtility < floorU - profile.hopelessGapBp
+    && roundsSinceTheyMoved >= profile.stalemateRounds) {
+    return move('walk_away', {
+      ...metrics,
+      sanctionedValues: {},
+      rationaleCode: 'HOPELESS_GAP',
+      rationale: `Their package scores ${theirUtility} bp against a floor of ${floorU} bp — a gap of `
+        + `${floorU - theirUtility} bp, wider than this profile's ${profile.hopelessGapBp} bp limit — `
+        + `and they have not moved for ${roundsSinceTheyMoved} round(s).`,
+    });
+  }
+
+  // ---- 7. Reciprocity: we moved last and they have not. -------------
   if (state.ledger.consecutiveGivenWithoutReceipt >= 1) {
     const probe = state.counterparty.askedQuestion === true;
     return move(probe ? 'probe' : 'hold', {
@@ -288,7 +333,7 @@ export function decide(state) {
     });
   }
 
-  // ---- 7. MESO when they are resisting. -----------------------------
+  // ---- 8. MESO when they are resisting. -----------------------------
   const stalled = state.counterparty.stance === 'firm'
     || state.ledger.receivedCount === 0;
   if (stalled && round >= profile.mesoAfterStallRounds) {
@@ -307,7 +352,7 @@ export function decide(state) {
     }
   }
 
-  // ---- 8. Concede, paired with an ask. ------------------------------
+  // ---- 9. Concede, paired with an ask. ------------------------------
   // Choose the issue where the curve says we have the most room, so a
   // concession lands where it buys the most movement.
   const candidates = issues
@@ -355,7 +400,7 @@ export function decide(state) {
     });
   }
 
-  // ---- 9. Nothing left to give, but time remains: press. ------------
+  // ---- 10. Nothing left to give, but time remains: press. ------------
   if (elapsed >= DEADLINE_PRESSURE_ELAPSED_FRACTION && !deadlinePassed) {
     return move('deadline_pressure', {
       ...metrics,
@@ -366,7 +411,7 @@ export function decide(state) {
     });
   }
 
-  // ---- 10. Hold: still time, nothing to concede. --------------------
+  // ---- 11. Hold: still time, nothing to concede. --------------------
   if (!deadlinePassed && !roundsExhausted) {
     return move('hold', {
       ...metrics,
@@ -377,7 +422,7 @@ export function decide(state) {
     });
   }
 
-  // ---- 11. Undetermined. A review flag, never a stall message. ------
+  // ---- 12. Undetermined. A review flag, never a stall message. ------
   return review(
     'POLICY_UNDETERMINED',
     `No move applies: round ${round}/${plannedRounds}, elapsed ${Math.round(elapsed * 100)}%, `

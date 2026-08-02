@@ -90,6 +90,15 @@ export const POLICY_PROFILES = Object.freeze({
     escalateBandBp: 800,
     // Consecutive rounds of no supplier movement before MESO fires.
     mesoAfterStallRounds: 2,
+    // Rounds of no supplier movement, while we have conceded, before we
+    // walk mid-negotiation. Must exceed mesoAfterStallRounds — MESO is
+    // the constructive answer to a stall and gets to fire first.
+    stalemateRounds: 3,
+    // Second, faster route out: their offer is this far below our floor
+    // in utility terms AND they are not moving. A supplier parked deep
+    // below the floor is not a negotiation, and waiting for the deadline
+    // to notice wastes the buyer's remaining rounds.
+    hopelessGapBp: 2000,
   }),
   balanced: Object.freeze({
     key: 'balanced',
@@ -102,6 +111,8 @@ export const POLICY_PROFILES = Object.freeze({
     walkAwayPackageUtilityBp: 500,
     escalateBandBp: 1000,
     mesoAfterStallRounds: 2,
+    stalemateRounds: 4,
+    hopelessGapBp: 3000,
   }),
   accommodating: Object.freeze({
     key: 'accommodating',
@@ -117,6 +128,10 @@ export const POLICY_PROFILES = Object.freeze({
     walkAwayPackageUtilityBp: 0,
     escalateBandBp: 1200,
     mesoAfterStallRounds: 3,
+    // Slower to walk, but it still walks. "Accommodating" changes the
+    // patience, not the existence of the exit.
+    stalemateRounds: 6,
+    hopelessGapBp: 4500,
   }),
 });
 
@@ -142,6 +157,19 @@ export function assertProfile(profile) {
   }
   if (!(profile.acceptanceDecayExponent > 0)) {
     throw new Error(`policy profile "${profile.key}" has a non-positive acceptanceDecayExponent`);
+  }
+  if (!(profile.stalemateRounds > profile.mesoAfterStallRounds)) {
+    // MESO is the constructive response to a stall: present equivalent
+    // packages and see which one they reach for. A profile that walks
+    // before it has tried that is abandoning a negotiation it never
+    // actually tested.
+    throw new Error(
+      `policy profile "${profile.key}" has stalemateRounds ${profile.stalemateRounds} <= `
+      + `mesoAfterStallRounds ${profile.mesoAfterStallRounds}; the bot would walk before trying MESO`,
+    );
+  }
+  if (!(profile.hopelessGapBp >= 0)) {
+    throw new Error(`policy profile "${profile.key}" has a negative hopelessGapBp`);
   }
   return profile;
 }

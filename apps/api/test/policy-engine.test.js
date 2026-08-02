@@ -24,7 +24,7 @@ import {
   valueForIssueUtilityBp,
 } from '../services/policy/utility.js';
 import { generateMesoPackages } from '../services/policy/meso.js';
-import { getPolicyProfile } from '@procurebot/shared';
+import { getPolicyProfile, assertProfile } from '@procurebot/shared';
 
 const balanced = getPolicyProfile('balanced');
 
@@ -79,6 +79,8 @@ function makeState({
   elapsedFraction = 0.3,
   consecutiveGivenWithoutReceipt = 0,
   lastGivenBpOfBudget = null,
+  givenCount = 0,
+  lastReceivedRound = null,
   receivedCount = 1,
   stance = 'flexible',
   askedQuestion = false,
@@ -116,12 +118,12 @@ function makeState({
     issues,
     positions,
     ledger: {
-      givenCount: 0,
+      givenCount,
       receivedCount,
       consecutiveGivenWithoutReceipt,
       lastGivenBpOfBudget,
       lastGivenRound: null,
-      lastReceivedRound: null,
+      lastReceivedRound,
       perIssue: {},
     },
     ledgerEntries: [],
@@ -523,6 +525,137 @@ describe('the per-issue floor — the hard guarantee', () => {
     expect(d.move).toBe('walk_away');
     expect(d.floorCheckPassed).toBe(false);
     expect(d.floorCheckDetail.breaches[0].issueKey).toBe('unit_price');
+  });
+});
+
+describe('mid-negotiation walk-away (stalemate)', () => {
+  // Before this existed, walk_away could only fire once the deadline had
+  // passed or the rounds were exhausted — the engine would keep working a
+  // dead negotiation to the very end however bad the offer was.
+
+  test('walks when they have not moved for stalemateRounds while we have conceded', () => {
+    const d = decide(makeState({
+      theirValues: { unit_price: 11400 },   // inside the floor, so not rule A
+      roundNumber: 6,
+      lastReceivedRound: 1,                  // 5 rounds of silence
+      givenCount: 2,
+      receivedCount: 1,
+      elapsedFraction: 0.5,
+    }));
+    expect(d.move).toBe('walk_away');
+    expect(d.rationaleCode).toBe('STALEMATE_NO_MOVEMENT');
+    // Mid-negotiation: time and rounds both remain.
+    expect(d.kind).toBe('move');
+  });
+
+  test('does not walk while they are still moving', () => {
+    const d = decide(makeState({
+      theirValues: { unit_price: 11400 },
+      roundNumber: 6,
+      lastReceivedRound: 5,                  // moved last round
+      givenCount: 2,
+      receivedCount: 3,
+      elapsedFraction: 0.5,
+    }));
+    expect(d.move).not.toBe('walk_away');
+  });
+
+  test('does not walk on silence alone if we have never conceded', () => {
+    // Rule A is about paying for silence. A supplier who has not moved
+    // while we have not moved either is just an early negotiation.
+    const d = decide(makeState({
+      theirValues: { unit_price: 11400 },
+      roundNumber: 6,
+      lastReceivedRound: 0,
+      givenCount: 0,
+      receivedCount: 0,
+      elapsedFraction: 0.4,
+    }));
+    expect(d.rationaleCode).not.toBe('STALEMATE_NO_MOVEMENT');
+  });
+
+  test('walks on a hopeless gap even with no concession from us', () => {
+    const d = decide(makeState({
+      theirValues: { unit_price: 20000 },   // far past the 11500 floor
+      roundNumber: 5,
+      lastReceivedRound: 0,
+      givenCount: 0,
+      receivedCount: 0,
+      elapsedFraction: 0.4,
+    }));
+    expect(d.move).toBe('walk_away');
+    expect(d.rationaleCode).toBe('HOPELESS_GAP');
+    expect(d.floorCheckPassed).toBe(false);
+  });
+
+  test('a deeply-low offer that is still MOVING is not hopeless', () => {
+    const d = decide(makeState({
+      theirValues: { unit_price: 20000 },
+      roundNumber: 5,
+      lastReceivedRound: 4,
+      givenCount: 0,
+      receivedCount: 2,
+      elapsedFraction: 0.4,
+    }));
+    expect(d.move).not.toBe('walk_away');
+  });
+
+  test('never walks away from an acceptable offer, however long they have been silent', () => {
+    const d = decide(makeState({
+      theirValues: { unit_price: 10000 },   // at target
+      roundNumber: 9,
+      lastReceivedRound: 0,
+      givenCount: 3,
+      receivedCount: 0,
+      elapsedFraction: 0.9,
+    }));
+    expect(d.move).toBe('accept');
+  });
+
+  test('never walks away from an offer inside the escalate band', () => {
+    const issues = [priceIssue()];
+    const elapsed = 0.5;
+    const thr = acceptanceThresholdBp(utilityAtAllFloorsBp(issues), elapsed, balanced);
+    const value = valueForIssueUtilityBp(issues[0], thr - Math.floor(balanced.escalateBandBp / 2));
+
+    const d = decide(makeState({
+      issues,
+      theirValues: { unit_price: value },
+      roundNumber: 9,
+      lastReceivedRound: 0,
+      givenCount: 3,
+      elapsedFraction: elapsed,
+    }));
+    expect(d.move).toBe('escalate');
+  });
+
+  test('MESO gets its turn before the walk — enforced by the profile, not by luck', () => {
+    for (const key of ['aggressive', 'balanced', 'accommodating']) {
+      const p = getPolicyProfile(key);
+      expect(p.stalemateRounds, key).toBeGreaterThan(p.mesoAfterStallRounds);
+    }
+  });
+
+  test('assertProfile refuses a profile that would walk before trying MESO', () => {
+    expect(() => assertProfile({
+      key: 'bad', boulwareExponent: 3, acceptanceDecayExponent: 2,
+      mesoAfterStallRounds: 4, stalemateRounds: 2, hopelessGapBp: 1000,
+    })).toThrow(/walk before trying MESO/);
+  });
+
+  test('patience is a profile parameter, not a constant', () => {
+    const state = (profileKey) => makeState({
+      policyProfile: profileKey,
+      theirValues: { unit_price: 11400 },
+      roundNumber: 5,
+      lastReceivedRound: 0,
+      givenCount: 2,
+      receivedCount: 1,
+      elapsedFraction: 0.4,
+    });
+    // aggressive walks at 3 rounds of silence, accommodating waits for 6.
+    expect(decide(state('aggressive')).move).toBe('walk_away');
+    expect(decide(state('accommodating')).move).not.toBe('walk_away');
   });
 });
 

@@ -1,8 +1,16 @@
-#!/usr/bin/env node
 // apps/api/scripts/replay.js
 //
 //   node scripts/replay.js --walkaway-rule=quoted [--db=<path>] [--profile=balanced] [--json]
 //   node scripts/replay.js --walkaway-rule=target-plus-bp:500
+//
+// Deliberately NO `#!/usr/bin/env node` line. test/replay.test.js imports
+// this file to test its pure functions, and Vite's SSR loader does not
+// strip shebangs from an imported module — Node then throws
+// "SyntaxError: Invalid or unexpected token" on the `#`, with no stack
+// and the failure attributed to the importing test file, which is a
+// genuinely nasty half hour. The script is always run as
+// `node scripts/replay.js` or `npm run replay`, so the shebang bought
+// nothing (and does nothing on Windows regardless).
 //
 // The measurement loop. docs/NEGOTIATION-ENGINE.md's "What to measure":
 // replay the 20 historical negotiations and track final price against
@@ -252,6 +260,11 @@ function makeSnapshot({
   issue, ourValue, theirValue, roundNumber, elapsedFraction,
   ledger, profileKey,
 }) {
+  // ledger.lastReceivedRound is load-bearing now that stalemate detection
+  // exists: it is what "rounds since they last moved" is measured from.
+  // It was hardcoded null here at first, which would have made stalemate
+  // fire off roundNumber alone on every record and turned the reported
+  // walk-away counts into noise.
   return {
     stateVersion: 'state-v1',
     negotiation: {
@@ -331,6 +344,8 @@ function replayOne(record, { rule, profile }) {
   let concessionsReceived = 0;
   let concessionUsed = 0;
   let lastGivenBpOfBudget = null;
+  let lastReceivedRound = null;
+  let lastGivenRound = null;
   let consecutiveGivenWithoutReceipt = 0;
   let floorBreached = false;
   let unparsedTurns = 0;
@@ -339,6 +354,7 @@ function replayOne(record, { rule, profile }) {
   let roundsToConclusion = supplierTurns.length;
 
   const moves = [];
+  let finalRationaleCode = null;
 
   for (let i = 0; i < supplierTurns.length; i += 1) {
     const roundNumber = i + 1;
@@ -354,6 +370,7 @@ function replayOne(record, { rule, profile }) {
       if (theirValue !== null && offered < theirValue) {
         concessionsReceived += 1;
         consecutiveGivenWithoutReceipt = 0;
+        lastReceivedRound = roundNumber;
       }
       theirValue = offered;
     }
@@ -374,14 +391,15 @@ function replayOne(record, { rule, profile }) {
         receivedCount: concessionsReceived,
         consecutiveGivenWithoutReceipt,
         lastGivenBpOfBudget,
-        lastGivenRound: null,
-        lastReceivedRound: null,
+        lastGivenRound,
+        lastReceivedRound,
         perIssue: {},
       },
     });
 
     const decision = decide(snapshot);
     moves.push(decision.move);
+    finalRationaleCode = decision.rationaleCode;
 
     // The floor guarantee, checked against every decision the engine
     // actually made rather than only at the end.
@@ -394,6 +412,7 @@ function replayOne(record, { rule, profile }) {
       lastGivenBpOfBudget = decision.concession.magnitudeBpOfBudget;
       concessionUsed += decision.concession.magnitude;
       concessionsGiven += 1;
+      lastGivenRound = roundNumber;
       consecutiveGivenWithoutReceipt += 1;
     } else if (decision.move === 'anchor') {
       ourValue = decision.sanctionedValues?.unit_price?.value ?? ourValue;
@@ -427,6 +446,7 @@ function replayOne(record, { rule, profile }) {
     supplierTurns: supplierTurns.length,
     unparsedTurns,
     targetEchoTurns,
+    finalRationaleCode,
     floorRespected: !floorBreached,
     moves,
   };
@@ -481,6 +501,17 @@ function report(results, { rule, profile, dbPath }) {
     );
   }
   out.push('');
+
+  const terminal = replayable.filter((r) => r.outcome !== 'ran_out_of_turns');
+  if (terminal.length) {
+    out.push('Why each negotiation ended');
+    out.push('-'.repeat(72));
+    for (const r of terminal) {
+      out.push(`  id ${String(r.id).padStart(2)}  ${r.outcome.padEnd(12)}  ${r.finalRationaleCode}`
+        + `  (${r.supplierTurns - r.unparsedTurns}/${r.supplierTurns} turns read)`);
+    }
+    out.push('');
+  }
 
   const accepted = replayable.filter((r) => r.outcome === 'accepted');
   const walked = replayable.filter((r) => r.outcome === 'walked_away');
