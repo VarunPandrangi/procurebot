@@ -3,7 +3,37 @@
    ==================================== */
 
 :root {
+  /* ---------------------------------------------------------------
+     Typefaces.
+     Promoted here from index.css/App.css, where the same two stacks
+     were declared inline. Nothing about them changes — they are moved
+     so a component can reference a token instead of repeating a
+     nine-family list.
+
+     No webfont. docs/DESIGN-PRINCIPLES.md bans Inter, Geist, Poppins
+     and Space Grotesk as primary faces, and the old index.html was
+     downloading Inter without a single CSS rule referencing it. The
+     system stack is what has always actually rendered.
+
+     --font-mono is for numbers and identifiers only. Decorative
+     monospace is banned; monospace on a price column is functional,
+     because that is what makes digits line up.
+     --------------------------------------------------------------- */
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI',
+    'Roboto', 'Oxygen', 'Ubuntu', 'Cantarell', sans-serif;
+  --font-mono: 'SF Mono', 'Monaco', 'Cascadia Code', 'Consolas', monospace;
+
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  --line-height-tight: 1.25;
+  --line-height-base: 1.5;
+
   /* Design System Spacing (8px base) */
+  --spacing-3xs: 2px;
+  --spacing-2xs: 4px;
   --spacing-xs: 8px;
   --spacing-sm: 16px;
   --spacing-md: 24px;
@@ -12,7 +42,9 @@
   --spacing-2xl: 64px;
 
   /* Typography Scale */
+  --font-size-2xs: 11px;
   --font-size-xs: 12px;
+  --font-size-13: 13px;
   --font-size-sm: 14px;
   --font-size-base: 16px;
   --font-size-lg: 18px;
@@ -21,6 +53,7 @@
   --font-size-3xl: 48px;
 
   /* Border Radius */
+  --radius-xs: 4px;
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;
@@ -59,19 +92,41 @@
   --color-warning: #ff9500;
   --color-warning-light: #fff4e5;
 
+  /* Neutral: a state that is neither good nor bad — draft, closed
+     without incident, "nothing is happening here". Only success/error/
+     warning existed, which forced every quiet state to borrow a colour
+     that means something. */
+  --color-neutral: #6e6e73;
+  --color-neutral-light: #eceff3;
+
+  /* Escalated — the bot stopped and is waiting on a human.
+     Deliberately NOT --color-warning, even though both are amber-ish:
+     warning is already carrying form hints and soft cautions, and the
+     one state that must never be mistaken for a soft caution is this
+     one. A distinct, deeper token keeps it from being diluted by
+     reuse. Colour is never the only signal — see the glyph on
+     .state-dot in index.css. */
+  --color-escalate: #c2410c;
+  --color-escalate-light: #ffedd5;
+
   /* Shadows */
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.02);
   --shadow-md: 0 4px 6px rgba(0, 0, 0, 0.05), 0 2px 4px rgba(0, 0, 0, 0.03);
   --shadow-lg: 0 10px 15px rgba(0, 0, 0, 0.06), 0 4px 6px rgba(0, 0, 0, 0.04);
   --shadow-xl: 0 20px 25px rgba(0, 0, 0, 0.08), 0 10px 10px rgba(0, 0, 0, 0.04);
   
-  /* Interactive Background */
-  --bg-gradient-start: rgba(0, 113, 227, 0.05);
-  --bg-gradient-end: rgba(52, 199, 89, 0.05);
   
   /* Card backgrounds */
   --color-card-bg: #ffffff;
   --color-card-hover: #fafafa;
+
+  /* Stacking order. Previously hardcoded and drifting: nav 1000,
+     settings overlay 9000, confirm overlay 9999, toast 10000. */
+  --z-nav: 100;
+  --z-dropdown: 200;
+  --z-overlay: 300;
+  --z-modal: 400;
+  --z-toast: 500;
 }
 
 /* Dark Theme */
@@ -102,13 +157,20 @@
   --color-warning: #ff9f0a;
   --color-warning-light: #3d2f1e;
 
+  --color-neutral: #8e8e93;
+  --color-neutral-light: #2c2c2e;
+
+  /* Lighter and more saturated than the light-theme value: on a black
+     background the light-mode #c2410c reads as muddy brown rather than
+     as an alarm. */
+  --color-escalate: #ff7a45;
+  --color-escalate-light: #40200f;
+
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.5), 0 1px 2px rgba(0, 0, 0, 0.3);
   --shadow-md: 0 4px 6px rgba(0, 0, 0, 0.6), 0 2px 4px rgba(0, 0, 0, 0.4);
   --shadow-lg: 0 10px 15px rgba(0, 0, 0, 0.7), 0 4px 6px rgba(0, 0, 0, 0.5);
   --shadow-xl: 0 20px 25px rgba(0, 0, 0, 0.8), 0 10px 10px rgba(0, 0, 0, 0.6);
   
-  --bg-gradient-start: rgba(10, 132, 255, 0.08);
-  --bg-gradient-end: rgba(48, 209, 88, 0.08);
   
   --color-card-bg: #1c1c1e;
   --color-card-hover: #2c2c2e;
@@ -116,17 +178,46 @@
 
 /* Smooth theme transition */
 * {
-  transition: background-color var(--transition-base), 
-              border-color var(--transition-base), 
+  transition: background-color var(--transition-base),
+              border-color var(--transition-base),
               color var(--transition-base),
               box-shadow var(--transition-base);
 }
 
 /* Reset transitions for animations and transforms */
 *:where(:not(:has(> *))) {
-  transition: background-color var(--transition-base), 
-              border-color var(--transition-base), 
+  transition: background-color var(--transition-base),
+              border-color var(--transition-base),
               color var(--transition-base),
               transform var(--transition-fast),
               opacity var(--transition-fast);
+}
+
+/*
+  The blanket rules above give every element a 0.3s background-color
+  transition. That is right for flipping the whole page between themes
+  and wrong everywhere else: on a dense table it means row hover fades
+  in over a third of a second, which reads as lag rather than as
+  polish. Data surfaces opt out and get an immediate response.
+
+  Scoped to the classes rather than removing the global rule, because
+  the global rule is what makes the theme toggle look considered.
+*/
+.data-table,
+.data-table * {
+  transition: none;
+}
+
+.data-table tbody tr {
+  transition: background-color var(--transition-fast);
+}
+
+/* Anyone who has asked the OS for less motion gets none of it. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *:where(:not(:has(> *))) {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }

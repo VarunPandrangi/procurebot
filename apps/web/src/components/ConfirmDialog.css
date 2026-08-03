@@ -9,12 +9,12 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 9999;
+  z-index: var(--z-modal);
   animation: confirm-fade-in 0.2s ease;
 }
 
 .confirm-dialog {
-  background: var(--color-bg-primary, #fff);
+  background: var(--color-bg-primary);
   border-radius: var(--radius-lg, 16px);
   padding: 32px;
   max-width: 420px;
@@ -31,13 +31,13 @@
 .confirm-title {
   font-size: 18px;
   font-weight: 700;
-  color: var(--color-text-primary, #1d1d1f);
+  color: var(--color-text-primary);
   margin-bottom: 8px;
 }
 
 .confirm-message {
   font-size: 14px;
-  color: var(--color-text-secondary, #6e6e73);
+  color: var(--color-text-secondary);
   line-height: 1.5;
   margin-bottom: 24px;
 }
@@ -51,24 +51,24 @@
 .confirm-cancel-btn {
   padding: 10px 24px;
   border-radius: 8px;
-  border: 1px solid var(--color-border, #e2e8f0);
-  background: var(--color-bg-secondary, #f5f7fa);
-  color: var(--color-text-primary, #1d1d1f);
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-secondary);
+  color: var(--color-text-primary);
   font-weight: 600;
   font-size: 14px;
   cursor: pointer;
   transition: all 0.15s;
 }
 .confirm-cancel-btn:hover {
-  background: var(--color-bg-primary, #fff);
-  border-color: var(--color-text-secondary, #6e6e73);
+  background: var(--color-bg-primary);
+  border-color: var(--color-text-secondary);
 }
 
 .confirm-action-btn {
   padding: 10px 24px;
   border-radius: 8px;
   border: none;
-  background: var(--color-accent, #0071e3);
+  background: var(--color-accent);
   color: #fff;
   font-weight: 600;
   font-size: 14px;
@@ -76,7 +76,7 @@
   transition: all 0.15s;
 }
 .confirm-action-btn.danger {
-  background: #ff3b30;
+  background: var(--color-error);
 }
 .confirm-action-btn:hover {
   opacity: 0.9;

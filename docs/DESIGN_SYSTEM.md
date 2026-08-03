@@ -1,290 +1,174 @@
-# ProcureBot Design System - Quick Reference
+# ProcureBot Design System
 
-## 🎨 Using the Theme System
+This is a constraint document, not a gallery. `docs/DESIGN-PRINCIPLES.md` argues
+*why*; this file is the checkable list. Every colour, spacing, radius and type
+value in the app comes from a token here. If you need a value that isn't in this
+file, add it to `apps/web/src/theme.css` in **both** themes first.
 
-### CSS Variables
-Use these variables in your components:
-
-```css
-/* Colors */
-var(--color-bg-primary)
-var(--color-bg-secondary)
-var(--color-text-primary)
-var(--color-text-secondary)
-var(--color-accent)
-var(--color-success)
-var(--color-error)
-
-/* Spacing */
-var(--spacing-xs)   /* 8px */
-var(--spacing-sm)   /* 16px */
-var(--spacing-md)   /* 24px */
-var(--spacing-lg)   /* 32px */
-var(--spacing-xl)   /* 48px */
-
-/* Typography */
-var(--font-size-sm)    /* 14px */
-var(--font-size-base)  /* 16px */
-var(--font-size-lg)    /* 18px */
-var(--font-size-xl)    /* 24px */
-
-/* Border Radius */
-var(--radius-sm)   /* 8px */
-var(--radius-md)   /* 12px */
-var(--radius-lg)   /* 16px */
-var(--radius-xl)   /* 24px */
-
-/* Transitions */
-var(--transition-fast)  /* 0.15s ease */
-var(--transition-base)  /* 0.3s ease */
-
-/* Shadows */
-var(--shadow-sm)
-var(--shadow-md)
-var(--shadow-lg)
-```
+The direction, in one line: **this is a financial instrument, not a consumer
+app.** Trading terminals and Stripe's dashboard, not a marketing site. Dense,
+quiet, numeric.
 
 ---
 
-## 📱 Responsive Breakpoints
+## Tokens
 
-### Mobile First Approach
+All defined in `apps/web/src/theme.css`. Dark mode is `[data-theme="dark"]` on
+`<html>`, set before first paint by an inline script in `index.html` and owned
+thereafter by `components/ThemeToggle.jsx`.
 
-```css
-/* Mobile (default) - 320px+ */
-.element {
-  padding: var(--spacing-sm);
-}
+### Type
 
-/* Tablet - 768px+ */
-@media (min-width: 768px) {
-  .element {
-    padding: var(--spacing-md);
-  }
-}
+No webfont. Inter, Geist, Poppins and Space Grotesk are banned as primary faces,
+and a Google Fonts link for Inter was removed — nothing referenced it.
 
-/* Desktop - 1024px+ */
-@media (min-width: 1024px) {
-  .element {
-    padding: var(--spacing-lg);
-  }
-}
+| Token | Value |
+|---|---|
+| `--font-sans` | system stack (`-apple-system`, `Segoe UI`, `Roboto`, …) |
+| `--font-mono` | `SF Mono`, `Monaco`, `Cascadia Code`, `Consolas` |
+| `--font-weight-normal/medium/semibold/bold` | 400 / 500 / 600 / 700 |
+| `--line-height-tight` / `--line-height-base` | 1.25 / 1.5 |
 
-/* Large Desktop - 1440px+ */
-@media (min-width: 1440px) {
-  .element {
-    padding: var(--spacing-xl);
-  }
-}
-```
+`--font-mono` is for **numbers and identifiers only**. Decorative monospace is
+banned. Monospace on a price column is functional — it is what makes digits line
+up.
 
----
-
-## 🎯 Common Patterns
-
-### Buttons
-```jsx
-<button className="btn btn-primary">
-  Primary Action
-</button>
-
-<button className="btn btn-secondary">
-  Secondary Action
-</button>
-```
-
-### Cards
-```jsx
-<div className="card hover-lift">
-  Card Content
-</div>
-```
-
-### Form Inputs
-```jsx
-<div className="form-group">
-  <label className="form-label">Label</label>
-  <input className="form-input" placeholder="Enter value" />
-</div>
-```
-
-### Headings
-```jsx
-<h1 className="heading-1">Main Title</h1>
-<h2 className="heading-2">Section Title</h2>
-<h3 className="heading-3">Subsection</h3>
-```
-
----
-
-## 🌈 Theme Toggle
-
-Import and use:
-```jsx
-import ThemeToggle from './components/ThemeToggle';
-
-function App() {
-  return (
-    <div>
-      <ThemeToggle />
-    </div>
-  );
-}
-```
-
----
-
-## ✨ Interactive Background
-
-Import and use:
-```jsx
-import InteractiveBackground from './components/InteractiveBackground';
-
-function App() {
-  return (
-    <div>
-      <InteractiveBackground />
-      {/* Your content */}
-    </div>
-  );
-}
-```
-
----
-
-## 🎨 Utility Classes
+Sizes: `--font-size-2xs` 11 · `xs` 12 · `13` 13 · `sm` 14 · `base` 16 · `lg` 18 ·
+`xl` 24 · `2xl` 32 · `3xl` 48.
 
 ### Spacing
-```html
-<div class="mb-sm">Margin bottom small</div>
-<div class="mb-md">Margin bottom medium</div>
-<div class="mt-lg">Margin top large</div>
-```
 
-### Flexbox
-```html
-<div class="flex items-center justify-center gap-md">
-  Centered flex container
-</div>
-```
+`--spacing-3xs` 2 · `2xs` 4 · `xs` 8 · `sm` 16 · `md` 24 · `lg` 32 · `xl` 48 ·
+`2xl` 64.
 
-### Animations
-```html
-<div class="animate-in">Fades in on load</div>
-<div class="hover-lift">Lifts on hover</div>
-<div class="hover-scale">Scales on hover</div>
-```
+The 8px base is for page layout. Dense data surfaces use `3xs`/`2xs`, which is
+what "density over whitespace" costs in practice.
 
----
+### Radius
 
-## 📊 Grid Layouts
+`--radius-xs` 4 · `sm` 8 · `md` 12 · `lg` 16 · `xl` 24 · `full` 9999.
 
-### Stat Cards Grid
-```jsx
-<div className="stats-grid">
-  <div className="stat-card">...</div>
-  <div className="stat-card">...</div>
-  <div className="stat-card">...</div>
-  <div className="stat-card">...</div>
-</div>
-```
+### Colour
 
-### Responsive Container
-```jsx
-<div className="responsive-container">
-  Content auto-sizes to screen
-</div>
-```
+One dominant (accent), one semantic set, and greys. Apple system palette. There
+is **no purple, indigo or violet anywhere**, and none may be added.
 
----
+| Group | Tokens |
+|---|---|
+| Background | `--color-bg-primary`, `-secondary`, `-tertiary`, `-elevated`, `--color-nav-bg` |
+| Text | `--color-text-primary`, `-secondary`, `-tertiary` |
+| Border | `--color-border`, `--color-border-light` |
+| Accent | `--color-accent`, `-hover`, `-light` |
+| Success | `--color-success`, `-light` |
+| Error | `--color-error`, `-light` |
+| Warning | `--color-warning`, `-light` |
+| Neutral | `--color-neutral`, `-light` |
+| Escalated | `--color-escalate`, `-light` |
 
-## 🎯 Best Practices
+`--color-escalate` is deliberately **not** `--color-warning`. Warning already
+carries form hints and soft cautions; the one state that must never be mistaken
+for a soft caution is the bot having stopped and needing a human.
 
-### 1. Always use CSS variables for colors
-```css
-/* ✅ Good */
-color: var(--color-text-primary);
+All 25 colour tokens are defined in both themes. That parity is a rule, not a
+coincidence — check it before calling UI work done.
 
-/* ❌ Bad */
-color: #1d1d1f;
-```
+### Elevation and stacking
 
-### 2. Mobile-first media queries
-```css
-/* ✅ Good */
-.element { padding: 8px; }
-@media (min-width: 768px) {
-  .element { padding: 16px; }
-}
-
-/* ❌ Bad */
-.element { padding: 16px; }
-@media (max-width: 767px) {
-  .element { padding: 8px; }
-}
-```
-
-### 3. Use spacing variables
-```css
-/* ✅ Good */
-margin-bottom: var(--spacing-md);
-
-/* ❌ Bad */
-margin-bottom: 24px;
-```
-
-### 4. Minimum touch targets
-```css
-/* Always ensure 44px minimum for touch */
-button {
-  min-height: 44px;
-  padding: 12px 24px;
-}
-```
-
-### 5. Transitions for smooth interactions
-```css
-.element {
-  transition: all var(--transition-fast);
-}
-```
+`--shadow-sm/md/lg/xl` (both themes).
+`--z-nav` 100 · `--z-dropdown` 200 · `--z-overlay` 300 · `--z-modal` 400 ·
+`--z-toast` 500.
 
 ---
 
-## 🚀 Quick Start Checklist
+## Numbers are the interface
 
-When creating a new component:
+> "Tabular figures, right-aligned, consistent decimal places. A price the user
+> can't scan instantly is a failure regardless of how it's styled."
 
-- [ ] Use CSS variables for colors
-- [ ] Mobile-first responsive design
-- [ ] Minimum 44px touch targets
-- [ ] Add hover/focus states
-- [ ] Use transition effects
-- [ ] Test in both light/dark themes
-- [ ] Test on mobile/tablet/desktop
-- [ ] Add animations (optional)
-- [ ] Ensure accessibility (ARIA labels)
+Use `.num` on every price, quantity, basis-point figure and countdown. It sets
+`--font-mono`, `font-variant-numeric: tabular-nums` and right alignment.
+`.num-empty` is for a missing value, distinguishable from a real zero.
+`.num-better` / `.num-worse` tint movement — but the sign is always printed, so
+colour is never the only cue.
 
----
-
-## 🎨 Color Usage Guidelines
-
-### Text Colors
-- Primary text: `var(--color-text-primary)` - Main content
-- Secondary text: `var(--color-text-secondary)` - Supporting text
-- Tertiary text: `var(--color-text-tertiary)` - Subtle text
-
-### Background Colors
-- Primary: `var(--color-bg-primary)` - Main background
-- Secondary: `var(--color-bg-secondary)` - Sections
-- Tertiary: `var(--color-bg-tertiary)` - Inputs, cards
-
-### Action Colors
-- Accent: `var(--color-accent)` - Primary actions
-- Success: `var(--color-success)` - Positive states
-- Error: `var(--color-error)` - Negative states
-- Warning: `var(--color-warning)` - Caution states
+Money is stored as an integer plus `valueScale` (see `apps/api/db/schema.js`).
+Format at the edge; never do arithmetic on a display string.
 
 ---
 
-**Happy Coding! 🎉**
+## State
+
+Five live states plus two terminal ones. Each pairs **a shape with a colour** and
+always sits beside its text label. Desaturate the page and they still separate.
+
+| State | Class | Shape |
+|---|---|---|
+| Draft | `.state-draft` | hollow square |
+| Awaiting supplier | `.state-awaiting` | dotted ring |
+| Live | `.state-live` | filled square |
+| Stalled | `.state-stalled` | hollow ring |
+| **Escalated** | `.state-escalated` | **triangle** — the only one in the system |
+| Concluded | `.state-concluded` | filled circle |
+| Walked away | `.state-walked` | bar |
+
+Escalated is the most important state in the product. It must be impossible to
+miss and must say exactly what decision it needs.
+
+---
+
+## Component classes
+
+| Class | Use |
+|---|---|
+| `.card` | Borderless surface. **Do not** add a 1px border. |
+| `.btn`, `.btn-primary`, `.btn-secondary` | Buttons |
+| `.heading-1/2/3` | Headings |
+| `.data-table` | Dense table; opts out of the global transition |
+| `.state`, `.state-dot` | Status indicator |
+| `.field`, `.field-label`, `.field-control`, `.field-hint`, `.field-error` | Forms |
+| `.notice`, `.notice-{error,warning,info,neutral}` | Inline blocks |
+| `.empty`, `.empty-line` | Empty states |
+| `.skeleton` | Loading placeholder |
+| `.num`, `.num-empty` | Numeric cells |
+
+**Do not use `.form-input` / `.form-label`.** They had two conflicting
+definitions and are legacy. Use `.field-*`.
+
+Note that the element-level `button` rule in `index.css` makes every bare
+`<button>` a 44px accent-filled button. That is right for a primary action and
+wrong in a table — reset with `all: unset` or use a class.
+
+---
+
+## Banned outright
+
+Check your output against this list before you finish.
+
+**Colour** — purple/indigo/violet accents; purple-to-blue gradients; any gradient
+on text or a large number; a flat palette with no dominant colour.
+
+**Cards** — a 1px grey border on every card; a coloured 3–4px left-border strip
+(*the single most reliable tell*); untouched `rounded-2xl shadow-lg p-6`; cards
+nested inside cards.
+
+**Type** — Inter/Geist/Poppins/Space Grotesk as the primary face; a lone
+serif-italic accent word; all-caps section labels scattered about; decorative
+monospace.
+
+**Layout** — exactly three feature cards in a row; a centred hero with a badge
+above the H1; a "1 · 2 · 3" numbered step row; a horizontal stat-banner row.
+
+**Copy** — "Everything you need to…", "Built for…", "Powerful features for…";
+emoji as section markers.
+
+---
+
+## Before calling UI work done
+
+- [ ] Every value is a token; no new hardcoded hex
+- [ ] Checked in **both** themes
+- [ ] Numbers use `.num`
+- [ ] State is distinguishable in greyscale
+- [ ] Loading, empty and error states exist
+- [ ] Keyboard focus is visible
+- [ ] Re-read the banned list above

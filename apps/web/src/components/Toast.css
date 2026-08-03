@@ -1,66 +1,66 @@
+/*
+  Two things were wrong here and both are fixed below.
+
+  1. Each variant carried `border-left: 4px solid <colour>`.
+     docs/DESIGN-PRINCIPLES.md names the coloured 3-4px left-border
+     strip as "the single most reliable AI tell". The variant is now
+     carried by the icon colour and a tinted background, which is also
+     more legible at a glance than a 4px sliver.
+
+  2. The colours were hardcoded light-theme hexes (#34c759, #ff3b30,
+     #ff9500, #0071e3) with no dark-theme counterpart, so every toast
+     rendered light-mode colours on a black background. They are tokens
+     now and shift with the theme like everything else.
+*/
+
 .toast-container {
   position: fixed;
-  top: 80px;
-  right: 20px;
-  z-index: 10000;
+  top: 72px;
+  right: var(--spacing-sm);
+  z-index: var(--z-toast);
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  max-width: 400px;
+  gap: var(--spacing-xs);
+  max-width: 380px;
 }
 
 .toast {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 16px;
-  border-radius: var(--radius-sm, 8px);
-  background: var(--color-bg-primary, #fff);
-  border: 1px solid var(--color-border, #e2e8f0);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
-  animation: toast-slide-in 0.3s ease;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--color-text-primary, #1d1d1f);
+  align-items: flex-start;
+  gap: var(--spacing-xs);
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-elevated);
+  box-shadow: var(--shadow-lg);
+  animation: toast-slide-in var(--transition-base);
+  font-size: var(--font-size-13);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-base);
+  color: var(--color-text-primary);
 }
 
-.toast-success {
-  border-left: 4px solid #34c759;
-}
-.toast-success .toast-icon {
-  color: #34c759;
-}
+.toast-success { background: var(--color-success-light); }
+.toast-success .toast-icon { color: var(--color-success); }
 
-.toast-error {
-  border-left: 4px solid #ff3b30;
-}
-.toast-error .toast-icon {
-  color: #ff3b30;
-}
+.toast-error { background: var(--color-error-light); }
+.toast-error .toast-icon { color: var(--color-error); }
 
-.toast-warning {
-  border-left: 4px solid #ff9500;
-}
-.toast-warning .toast-icon {
-  color: #ff9500;
-}
+.toast-warning { background: var(--color-warning-light); }
+.toast-warning .toast-icon { color: var(--color-warning); }
 
-.toast-info {
-  border-left: 4px solid #0071e3;
-}
-.toast-info .toast-icon {
-  color: #0071e3;
-}
+.toast-info { background: var(--color-accent-light); }
+.toast-info .toast-icon { color: var(--color-accent); }
 
 .toast-icon {
   flex-shrink: 0;
   display: flex;
   align-items: center;
+  padding-top: 1px;
 }
 
 .toast-message {
   flex: 1;
-  line-height: 1.4;
+  min-width: 0;
 }
 
 .toast-close {
@@ -68,14 +68,18 @@
   background: none;
   border: none;
   cursor: pointer;
-  padding: 2px;
-  color: var(--color-text-secondary, #6e6e73);
+  padding: var(--spacing-3xs);
+  min-height: 0;
+  color: var(--color-text-secondary);
   opacity: 0.6;
-  transition: opacity 0.15s;
+  transition: opacity var(--transition-fast);
   display: flex;
   align-items: center;
 }
-.toast-close:hover {
+.toast-close:hover { opacity: 1; }
+.toast-close:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
   opacity: 1;
 }
 
@@ -92,8 +96,8 @@
 
 @media (max-width: 480px) {
   .toast-container {
-    left: 10px;
-    right: 10px;
+    left: var(--spacing-xs);
+    right: var(--spacing-xs);
     max-width: none;
   }
 }
