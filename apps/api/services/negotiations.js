@@ -102,6 +102,51 @@ export async function patchNegotiation(tx, orgId, negotiationId, body) {
 }
 
 /**
+ * Clear escalation and put the negotiation back in play.
+ *
+ * services/botTurn.js sets `status='escalated'` plus the escalation
+ * columns when a turn stops and wants a human. This is the only way back
+ * out, and it has two callers by design:
+ *
+ *   - POST /negotiations/:id/resume — the buyer says "carry on".
+ *   - The buyer posting their own message. Having intervened, they have
+ *     already done the thing the escalation was asking for, and leaving
+ *     the banner up afterwards would train them to ignore it.
+ *
+ * Scoped to `status='escalated'` so it can never disturb a draft, a
+ * closed negotiation, or one waiting on the supplier. Returns null when
+ * nothing was escalated, which callers treat as a no-op rather than an
+ * error — resuming a non-escalated negotiation is harmless.
+ */
+export async function clearEscalation(tx, orgId, negotiationId) {
+  const [row] = await tx.update(negotiations).set({
+    status: 'active',
+    escalatedAt: null,
+    escalationReason: null,
+    escalationDetail: null,
+    updatedAt: new Date(),
+  }).where(and(
+    eq(negotiations.id, negotiationId),
+    eq(negotiations.orgId, orgId),
+    eq(negotiations.status, 'escalated'),
+  )).returning();
+  return row ?? null;
+}
+
+/**
+ * The explicit "resume" action. 404s for another org's negotiation via
+ * getNegotiationForOrg before touching anything.
+ */
+export async function resumeNegotiation(tx, orgId, negotiationId) {
+  const negotiation = await getNegotiationForOrg(tx, orgId, negotiationId);
+  if (negotiation.status === 'closed') {
+    throw new AppError('ALREADY_CLOSED', 'This negotiation is already closed.', 409);
+  }
+  const resumed = await clearEscalation(tx, orgId, negotiationId);
+  return resumed ?? negotiation;
+}
+
+/**
  * Shared by the explicit close route and soft-delete — closing sets
  * status + outcomeReason together (outcomeReasonOnlyWhenClosed is a
  * CHECK constraint) and clears pendingMessageId first

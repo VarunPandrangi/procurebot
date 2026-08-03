@@ -74,6 +74,20 @@ router.post(
   },
 );
 
+// The "carry on" half of the intervene action. The bot escalated and
+// stopped; this puts the negotiation back to active so the next supplier
+// message runs a turn again. Idempotent — resuming a negotiation that
+// isn't escalated returns it unchanged rather than erroring.
+router.post(
+  '/:id/resume',
+  validateParams(negotiationIdParamsSchema),
+  async (req, res) => {
+    const negotiation = await req.withOrg((tx) =>
+      negotiationsService.resumeNegotiation(tx, req.ctx.orgId, req.params.id));
+    res.status(200).json(negotiation);
+  },
+);
+
 router.post(
   '/:id/reissue-access',
   requireRole('owner', 'admin'),

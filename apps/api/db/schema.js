@@ -468,6 +468,29 @@ export const negotiations = pgTable('negotiations', {
 
   isDemo: boolean('is_demo').notNull().default(false),
 
+  // Escalation — the bot stopped and is waiting on a human.
+  //
+  // status='escalated' has existed in the enum since 0000 and nothing set
+  // it. services/botTurn.js recorded a needs_review outcome only as a
+  // socket event to the buyer room plus an audit_log row, which makes it
+  // ephemeral in the worst way: the supplier replies at an arbitrary
+  // time, so the buyer is usually offline when it fires, and a refresh
+  // loses it entirely. docs/DESIGN-PRINCIPLES.md calls this "the most
+  // important state in the product... it must be impossible to miss",
+  // which is not buildable on an event nobody received.
+  //
+  // escalationReason is one of botTurn's three: 'extraction_failed',
+  // 'policy_undecided', 'render_failed'. escalationDetail carries the
+  // specifics the buyer UI needs to say what decision is wanted (the
+  // decided move, the rationale code, the attempt count). Cleared by
+  // POST /negotiations/:id/resume or by the buyer posting a message.
+  //
+  // No CHECK interaction: 'escalated' is not 'closed', so
+  // outcomeReasonOnlyWhenClosed and noPendingWhileClosed are unaffected.
+  escalatedAt: timestamp('escalated_at', { withTimezone: true }),
+  escalationReason: text('escalation_reason'),
+  escalationDetail: jsonb('escalation_detail'),
+
   // Soft delete. `concession_ledger` references negotiations ON DELETE
   // RESTRICT, so a hard DELETE of a negotiation that reached the policy
   // engine fails at the database — and destroying the ledger would be the
@@ -494,6 +517,11 @@ export const negotiations = pgTable('negotiations', {
   liveIdx: index('negotiations_org_id_not_deleted_idx')
     .on(t.orgId, t.status)
     .where(sql`${t.deletedAt} is null`),
+  // The dashboard's most important query: which negotiations in this org
+  // are waiting on a human right now. Partial, so it stays tiny.
+  escalatedIdx: index('negotiations_org_id_escalated_idx')
+    .on(t.orgId, t.escalatedAt)
+    .where(sql`${t.escalatedAt} is not null`),
   // Referenced by negotiation_issues, messages, extractions,
   // policy_decisions, concession_ledger, supplier_access_tokens,
   // supplier_sessions via composite (id, orgId) foreign keys.

@@ -11,7 +11,7 @@
 import { eq, and } from 'drizzle-orm';
 import { messages } from '../db/schema.js';
 import { AppError, notFound } from '../lib/errors.js';
-import { getNegotiationForOrg } from './negotiations.js';
+import { getNegotiationForOrg, clearEscalation } from './negotiations.js';
 import { listMessagesForAudience } from '../db/queries/messages.js';
 
 // The buyer's view is 'everything' — db/queries/messages.js's shared
@@ -45,6 +45,15 @@ export async function createMessage(tx, orgId, negotiationId, userId, content) {
     isPending: false,
     visibleAt: new Date(),
   }).returning();
+
+  // The buyer writing their own message IS the intervention an escalation
+  // was asking for, so it clears the flag. Leaving the banner up after
+  // the buyer has already acted is how a critical state becomes
+  // background noise they learn to click past. No-op when not escalated.
+  if (negotiation.status === 'escalated') {
+    await clearEscalation(tx, orgId, negotiationId);
+  }
+
   return row;
 }
 

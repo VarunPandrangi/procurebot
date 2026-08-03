@@ -36,6 +36,13 @@
       "when": 1785639961766,
       "tag": "0004_users_default_org",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1785775071016,
+      "tag": "0005_negotiation_escalation",
+      "breakpoints": true
     }
   ]
 }

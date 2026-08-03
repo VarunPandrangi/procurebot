@@ -33,7 +33,7 @@
 // which is the right side of the trade for a system whose alternative is
 // holding a pooled connection for three minutes.
 
-import { and, eq, lte } from 'drizzle-orm';
+import { and, eq, lte, ne } from 'drizzle-orm';
 import { withOrgContext } from '../db/client.js';
 import {
   messages, negotiations, auditLog, policyDecisions,
@@ -110,16 +110,54 @@ export async function releaseDuePendingMessages({ orgId, negotiationId, io, now 
   return released;
 }
 
+/**
+ * Record that this turn needs a human — durably.
+ *
+ * The audit_log row is the history; the columns on `negotiations` are the
+ * CURRENT state, and they are what makes escalation survivable. Before
+ * these existed, a needs_review outcome reached the buyer only as a
+ * socket event to a room they were probably not in — the supplier replies
+ * whenever they reply, so the buyer is usually away — and a refresh
+ * erased it. Both writes happen in one transaction so an escalated
+ * negotiation always has the audit row explaining it.
+ *
+ * status moves to 'escalated'. That value has been in the enum since the
+ * first migration and nothing ever set it.
+ */
 async function recordNeedsReview(orgId, negotiationId, reason, detail) {
-  await withOrgContext(orgId, (tx) => tx.insert(auditLog).values({
-    orgId,
-    actorType: 'system',
-    action: 'bot_turn.needs_review',
-    targetType: 'negotiation',
-    targetId: negotiationId,
-    after: { reason, ...detail },
-  }));
+  await withOrgContext(orgId, async (tx) => {
+    await tx.insert(auditLog).values({
+      orgId,
+      actorType: 'system',
+      action: 'bot_turn.needs_review',
+      targetType: 'negotiation',
+      targetId: negotiationId,
+      after: { reason, ...detail },
+    });
+
+    await tx.update(negotiations).set({
+      status: 'escalated',
+      escalatedAt: new Date(),
+      escalationReason: reason,
+      escalationDetail: detail,
+      updatedAt: new Date(),
+    }).where(and(
+      eq(negotiations.id, negotiationId),
+      eq(negotiations.orgId, orgId),
+      // Never reopen a closed negotiation. noPendingWhileClosed and
+      // outcomeReasonOnlyWhenClosed both key off `status`, and moving a
+      // closed row to 'escalated' would strand a non-null outcomeReason
+      // and violate the CHECK.
+      ne(negotiations.status, 'closed'),
+    ));
+  });
 }
+
+// Clearing escalation lives in services/negotiations.js#clearEscalation.
+// The direction is deliberate: this module only ever SETS escalation, and
+// the two places that clear it — the explicit resume action and the buyer
+// simply replying themselves — are both ordinary negotiation
+// transitions.
 
 /**
  * Tell the buyer — and only the buyer — that this turn needs a human.
@@ -202,7 +240,9 @@ export async function runBotTurn({
 
   if (decision.kind === 'review') {
     await recordNeedsReview(orgId, negotiationId, 'policy_undecided', {
-      rationaleCode: decision.rationaleCode, policyDecisionId,
+      rationaleCode: decision.rationaleCode,
+      rationale: decision.rationale,
+      policyDecisionId,
     });
     emitNeedsReview(io, negotiationId, { reason: 'policy_undecided', rationaleCode: decision.rationaleCode });
     // docs/NEGOTIATION-ENGINE.md: an undecidable state "is an error state
@@ -249,7 +289,16 @@ export async function runBotTurn({
 
   if (!rendered.ok) {
     await recordNeedsReview(orgId, negotiationId, 'render_failed', {
-      renderReason: rendered.reason, policyDecisionId, attempts: rendered.attempts,
+      renderReason: rendered.reason,
+      policyDecisionId,
+      attempts: rendered.attempts,
+      // The buyer's first question is "what was it trying to say?" — the
+      // move and its rationale are the answer, and they are already
+      // decided and persisted. Carrying them here means the UI can state
+      // the pending decision without a second round trip.
+      move: decision.move,
+      rationaleCode: decision.rationaleCode,
+      rationale: decision.rationale,
     });
     emitNeedsReview(io, negotiationId, {
       reason: 'render_failed', renderReason: rendered.reason, policyDecisionId,
