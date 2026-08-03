@@ -12,6 +12,7 @@ import {
   negotiationIdParamsSchema,
 } from '../../schemas/negotiations.js';
 import * as negotiationsService from '../../services/negotiations.js';
+import * as negotiationState from '../../services/negotiationState.js';
 import * as supplierAccess from '../../services/supplierAccess.js';
 
 const router = Router();
@@ -31,8 +32,19 @@ router.post('/', validateBody(negotiationCreateSchema), async (req, res) => {
 
 router.get('/:id', validateParams(negotiationIdParamsSchema), async (req, res) => {
   const negotiation = await req.withOrg((tx) =>
-    negotiationsService.getNegotiationForOrg(tx, req.ctx.orgId, req.params.id));
+    negotiationsService.getNegotiationWithSupplier(tx, req.ctx.orgId, req.params.id));
   res.status(200).json(negotiation);
+});
+
+// Everything the negotiation view needs that isn't the transcript:
+// per-issue positions against target and floor, the concession ledger,
+// and the bot's most recent decision with the rationale its own code
+// wrote. Buyer-only by construction — see services/negotiationState.js
+// on why there is deliberately no supplier equivalent.
+router.get('/:id/state', validateParams(negotiationIdParamsSchema), async (req, res) => {
+  const state = await req.withOrg((tx) =>
+    negotiationState.getNegotiationState(tx, req.ctx.orgId, req.params.id));
+  res.status(200).json(state);
 });
 
 router.put('/:id', validateParams(negotiationIdParamsSchema), validateBody(negotiationReplaceSchema), async (req, res) => {

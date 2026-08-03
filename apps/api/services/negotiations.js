@@ -31,16 +31,67 @@ export async function getNegotiationForOrg(tx, orgId, negotiationId) {
   return negotiation;
 }
 
+/**
+ * The two supplier-identity fields the buyer UI needs.
+ *
+ * The negotiations row carries only `supplierContactId`, so a dashboard
+ * built on it could show a uuid and nothing else — "who am I negotiating
+ * with" is not answerable from the row alone. createNegotiation already
+ * resolves the contact; this is the read side of the same join.
+ *
+ * Deliberately two scalar fields rather than a nested `supplier` object:
+ * they are display columns in a dense table, and flattening keeps the
+ * list payload the same shape as the detail payload.
+ */
+const supplierFields = {
+  supplierCompanyName: supplierContacts.companyName,
+  supplierEmail: supplierContacts.email,
+};
+
+/**
+ * Like getNegotiationForOrg but with supplier identity joined on, for
+ * the routes that render. Services doing an existence/ownership check
+ * keep using the bare version — they have no use for the join and it
+ * would make every child route pay for it.
+ */
+export async function getNegotiationWithSupplier(tx, orgId, negotiationId) {
+  const [row] = await tx.select({ n: negotiations, ...supplierFields })
+    .from(negotiations)
+    .innerJoin(supplierContacts, and(
+      eq(supplierContacts.id, negotiations.supplierContactId),
+      eq(supplierContacts.orgId, negotiations.orgId),
+    ))
+    .where(and(
+      eq(negotiations.id, negotiationId),
+      eq(negotiations.orgId, orgId),
+      isNull(negotiations.deletedAt),
+    ));
+  if (!row) throw notFound('Negotiation');
+  return { ...row.n, supplierCompanyName: row.supplierCompanyName, supplierEmail: row.supplierEmail };
+}
+
 export async function listNegotiations(tx, orgId, { status, limit, offset }) {
   const conditions = [eq(negotiations.orgId, orgId), isNull(negotiations.deletedAt)];
   if (status) conditions.push(eq(negotiations.status, status));
-  const rows = await tx.select().from(negotiations)
+  const rows = await tx.select({ n: negotiations, ...supplierFields })
+    .from(negotiations)
+    .innerJoin(supplierContacts, and(
+      eq(supplierContacts.id, negotiations.supplierContactId),
+      eq(supplierContacts.orgId, negotiations.orgId),
+    ))
     .where(and(...conditions))
     .orderBy(desc(negotiations.createdAt))
     .limit(limit)
     .offset(offset);
   const [{ value: total }] = await tx.select({ value: count() }).from(negotiations).where(and(...conditions));
-  return { rows, total };
+  return {
+    rows: rows.map((r) => ({
+      ...r.n,
+      supplierCompanyName: r.supplierCompanyName,
+      supplierEmail: r.supplierEmail,
+    })),
+    total,
+  };
 }
 
 async function upsertSupplierContact(tx, orgId, { supplierEmail, supplierCompanyName }) {
