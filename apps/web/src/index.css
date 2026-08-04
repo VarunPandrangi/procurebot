@@ -264,6 +264,20 @@ button:disabled {
   text-align: center;
 }
 
+/* Visible to a screen reader, not to the eye. Used where a glyph or a
+   colour carries meaning that needs a spoken equivalent. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .mb-sm { margin-bottom: var(--spacing-sm); }
 .mb-md { margin-bottom: var(--spacing-md); }
 .mb-lg { margin-bottom: var(--spacing-lg); }
@@ -661,6 +675,34 @@ textarea.field-control {
 .notice-neutral {
   background: var(--color-bg-secondary);
   color: var(--color-text-secondary);
+}
+
+/* Escalation. The single most important state in the product — the bot
+   stopped and is waiting on a human — gets its own visual weight, not a
+   reuse of .notice-warning or a coloured left-border strip (banned
+   outright: "the single most reliable AI tell"). Weight instead comes
+   from a saturated background, a larger glyph, and bold type — the same
+   triangle StateBadge uses elsewhere, scaled up, so it reads as the SAME
+   state in the dashboard table and here at full size. */
+.notice-escalate {
+  background: var(--color-escalate-light);
+  color: var(--color-text-primary);
+  padding: var(--spacing-md);
+  border-radius: var(--radius-sm);
+}
+.notice-escalate .notice-glyph {
+  flex-shrink: 0;
+  width: 0;
+  height: 0;
+  margin-top: 3px;
+  border-left: 8px solid transparent;
+  border-right: 8px solid transparent;
+  border-bottom: 14px solid var(--color-escalate);
+}
+.notice-escalate .notice-title {
+  color: var(--color-escalate);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-bold);
 }
 
 
