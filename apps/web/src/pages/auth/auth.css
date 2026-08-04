@@ -1,0 +1,93 @@
+/*
+  Shared by every page in src/pages/auth/. Centred, narrow, no card
+  chrome — an auth screen is one task, and a boxed-and-shadowed card
+  around a single form is exactly the "rounded-2xl shadow-lg p-6 default
+  card" docs/DESIGN-PRINCIPLES.md bans. Restraint over decoration.
+*/
+
+.auth-shell {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--spacing-md);
+}
+
+.auth-box {
+  width: 100%;
+  max-width: 360px;
+}
+
+.auth-mark {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2xs);
+  color: var(--color-accent);
+  font-weight: var(--font-weight-bold);
+  font-size: var(--font-size-lg);
+  letter-spacing: -0.02em;
+  margin-bottom: var(--spacing-lg);
+}
+
+.auth-title {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-primary);
+  margin-bottom: var(--spacing-3xs);
+  letter-spacing: -0.01em;
+}
+
+.auth-subtitle {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+  margin-bottom: var(--spacing-lg);
+  line-height: var(--line-height-base);
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+}
+
+.auth-submit {
+  width: 100%;
+  margin-top: var(--spacing-2xs);
+}
+
+.auth-footer {
+  margin-top: var(--spacing-lg);
+  font-size: var(--font-size-13);
+  color: var(--color-text-secondary);
+  text-align: center;
+}
+
+.auth-footer a,
+.auth-link {
+  color: var(--color-accent);
+  text-decoration: none;
+  font-weight: var(--font-weight-medium);
+}
+.auth-footer a:hover,
+.auth-link:hover {
+  text-decoration: underline;
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  margin: var(--spacing-md) 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-xs);
+}
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--color-border-light);
+}
+
+.auth-center {
+  text-align: center;
+}
