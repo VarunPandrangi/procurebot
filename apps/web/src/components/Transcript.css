@@ -1,0 +1,77 @@
+/*
+  A log, not a chat bubble stack — restraint over decoration, per
+  docs/DESIGN-PRINCIPLES.md's "trading terminal, not consumer app"
+  direction. Own-side messages get a hairline left rule for scanning,
+  not a coloured bubble.
+*/
+
+.transcript {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+}
+
+.transcript-row {
+  padding: var(--spacing-2xs) 0 var(--spacing-2xs) var(--spacing-sm);
+  border-left: 2px solid var(--color-border-light);
+}
+
+.transcript-own {
+  border-left-color: var(--color-accent);
+}
+
+.transcript-system {
+  border-left-color: var(--color-neutral);
+}
+.transcript-system .transcript-content {
+  color: var(--color-text-secondary);
+  font-style: italic;
+}
+
+.transcript-row.is-pending {
+  border-left-style: dashed;
+  opacity: 0.75;
+}
+
+.transcript-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
+  font-size: var(--font-size-2xs);
+  color: var(--color-text-tertiary);
+  margin-bottom: var(--spacing-3xs);
+}
+
+.transcript-label {
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-secondary);
+}
+
+.transcript-time {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.transcript-content {
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-base);
+  color: var(--color-text-primary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.composer {
+  display: flex;
+  gap: var(--spacing-xs);
+  align-items: flex-end;
+  margin-top: var(--spacing-md);
+  padding-top: var(--spacing-md);
+  border-top: 1px solid var(--color-border-light);
+}
+
+.composer textarea {
+  flex: 1;
+  resize: none;
+  min-height: 44px;
+}
