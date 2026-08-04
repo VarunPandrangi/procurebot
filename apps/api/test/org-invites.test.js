@@ -60,6 +60,37 @@ describe('GET /api/org', () => {
   });
 });
 
+describe('GET /api/org/llm', () => {
+  test('reports the provider and a boolean hasKey, never the key itself', async () => {
+    const { cookie } = await signupAndVerify('LLM Settings Co');
+    const res = await request(app).get('/api/org/llm').set('Cookie', cookie);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveProperty('provider');
+    expect(res.body).toHaveProperty('model');
+    expect(typeof res.body.hasKey).toBe('boolean');
+    expect(res.body).toHaveProperty('keySource');
+    // apps/api/CLAUDE.md: never return the key, not even masked. There is
+    // no field on this response the raw key could hide inside, but the
+    // strongest check is that its shape is exactly these four keys.
+    expect(Object.keys(res.body).sort()).toEqual(['hasKey', 'keySource', 'model', 'provider']);
+  });
+
+  test('reflects that no key is configured in this dev environment', async () => {
+    // apps/api/.env carries no LLM key by design (see docs/plans on the
+    // negotiation engine) — this is the honest current state, not a
+    // fixture-only assumption.
+    const { cookie } = await signupAndVerify('LLM No Key Co');
+    const res = await request(app).get('/api/org/llm').set('Cookie', cookie);
+    expect(res.body.hasKey).toBe(false);
+  });
+
+  test('with no session returns 401', async () => {
+    const res = await request(app).get('/api/org/llm');
+    expect(res.status).toBe(401);
+  });
+});
+
 describe('POST /api/org/invites', () => {
   test('an unverified owner cannot invite — 403 EMAIL_NOT_VERIFIED', async () => {
     const email = uniqueEmail('unverified');
