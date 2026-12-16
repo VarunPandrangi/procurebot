@@ -8,6 +8,8 @@ A multi-organization procurement negotiation workspace. Buyers draft negotiation
 | [`apps/api`](apps/api) | Express API, Socket.IO, Drizzle and PostgreSQL |
 | [`packages/shared`](packages/shared) | Shared validation and plan definitions |
 
+![ProcureBot buyer workspace sign-in](docs/screenshots/buyer-sign-in.jpg)
+
 ## Run locally
 
 Use Node.js 22 or later, npm and a local PostgreSQL instance. Run these commands from the repository root.
@@ -63,3 +65,17 @@ Use a dedicated migrated database for the full test suite. It creates test organ
 The web build outputs to `apps/web/dist/`. For hosted use, serve the built SPA with route fallback and route `/api` and `/socket.io` to the API under the same origin.
 
 See the [architecture](docs/ARCHITECTURE.md), [negotiation engine](docs/NEGOTIATION-ENGINE.md), and [supplier access design](docs/DECISION-supplier-access.md) for design history and implementation notes.
+
+## From policy to supplier response
+
+```mermaid
+flowchart LR
+  A["Buyer defines terms"] --> B["Supplier invite and access code"]
+  B --> C["Tenant-scoped negotiation workspace"]
+  C --> D["Optional term extraction"]
+  D --> E["Policy checks proposed terms"]
+  E --> F["Respond or escalate to buyer"]
+  C --> G[("PostgreSQL audit and state")]
+```
+
+The policy engine controls the allowed negotiation moves. The optional model helps interpret messages and draft replies. Keeping those responsibilities separate lets the buyer test the negotiation logic without paying for model calls.
