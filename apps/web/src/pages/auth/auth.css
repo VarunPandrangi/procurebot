@@ -91,3 +91,22 @@
 .auth-center {
   text-align: center;
 }
+
+.auth-login { max-width: 1440px; margin-inline: auto; display: grid; padding: clamp(16px,4vw,50px); grid-template-columns: minmax(0, 1.12fr) minmax(300px, .88fr); align-items: stretch; }
+.auth-login .auth-box { max-width: none; padding: clamp(22px,5vw,74px); background: #fffdf7; border: 1px solid #e4ded1; align-content: center; }
+.auth-login .auth-title { font-size: clamp(2.45rem,4vw,3.5rem); letter-spacing: -.075em; line-height: 1; margin-bottom: .65rem; }
+.auth-login-context { background: #221c15; color: #faf0de; display: grid; align-content: space-between; min-height: 560px; gap: 2.7rem; padding: clamp(22px,4vw,62px); }
+.auth-context-brand { font-size: 1.4rem; font-weight: 780; letter-spacing: -.06em; }
+.auth-login-context h2 { font: clamp(3rem,6.1vw,6.2rem)/.9 Georgia, serif; letter-spacing: -.075em; }
+.auth-login-context em { color: #fac584; }
+.auth-login-context p { color: #dac4a8; max-width: 33ch; margin-top: 1.1rem; }
+.auth-context-stages { display: grid; gap: 0; list-style: none; padding: 0; margin: 0; }
+.auth-context-stages li { border-top: 1px solid #624c36; padding: .68rem 0; font-size: .81rem; font-weight: 650; }
+.auth-context-stages li::before { content: "↳"; color: #fac584; margin-inline-end: .9rem; }
+.auth-login .btn-primary { background: #30251a; border-color: #30251a; }
+.auth-login .btn-primary:hover:not(:disabled) { background: #4c3824; border-color: #4c3824; }
+@media (max-width: 690px) {
+ .auth-login { grid-template-columns: minmax(0,1fr); padding: 14px; }
+ .auth-login-context { min-height: auto; order: 1; gap: 1.8rem; }
+ .auth-login .auth-box { padding: 29px 22px; }
+}

@@ -35,14 +35,26 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="auth-shell">
+    <main className="auth-shell auth-login">
+      <section className="auth-login-context" aria-labelledby="negotiation-heading">
+        <div className="auth-context-brand">ProcureBot</div>
+        <div>
+          <h2 id="negotiation-heading">The terms<br /><em>take shape.</em></h2>
+          <p>Set the terms, invite a supplier, and review the conversation as offers evolve.</p>
+        </div>
+        <ol className="auth-context-stages" aria-label="Negotiation workflow">
+          <li>Set target terms</li>
+          <li>Review supplier replies</li>
+          <li>Confirm or escalate</li>
+        </ol>
+      </section>
       <div className="auth-box">
-        <div className="auth-mark">ProcureBot</div>
+
         <h1 className="auth-title">Sign in</h1>
         <p className="auth-subtitle">Continue negotiating where you left off.</p>
 
         {error && (
-          <div className="notice notice-error" style={{ marginBottom: 'var(--spacing-md)' }}>
+          <div role="alert" className="notice notice-error" style={{ marginBottom: 'var(--spacing-md)' }}>
             <div className="notice-body">{error}</div>
           </div>
         )}
@@ -86,6 +98,6 @@ export default function LoginPage() {
           New here? <Link to="/signup">Create an account</Link>
         </div>
       </div>
-    </div>
+    </main>
   );
 }
