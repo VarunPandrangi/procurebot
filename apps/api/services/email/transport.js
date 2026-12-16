@@ -15,16 +15,17 @@
 // a live code sitting in terminal scrollback/log aggregation is a bearer
 // credential for a negotiation, not meaningfully different from the
 // tokens this file already keeps out of print. Set
-// PROCUREBOT_DEV_SHOW_CODES=1 to see the real digits while testing the
-// code-entry flow by hand; it defaults off.
+// PROCUREBOT_DEV_SHOW_CODES=1 displays codes and localhost links in the
+// console transport while testing by hand; it defaults off.
 
 import { Resend } from 'resend';
 
 const SIX_DIGIT_CODE = /\b\d{6}\b/g;
 
-function maskPreview(preview) {
-  if (process.env.PROCUREBOT_DEV_SHOW_CODES === '1') return preview;
-  return preview.replace(SIX_DIGIT_CODE, '******');
+function localLink(url) {
+  if (!url || !URL.canParse(url)) return '';
+  const parsed = new URL(url);
+  return ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname) ? parsed.href : '';
 }
 
 let resendClient;
@@ -49,15 +50,18 @@ async function sendViaResend({ to, from, subject, html, text, replyTo }) {
   return { providerMessageId: data.id, status: 'sent' };
 }
 
-async function sendViaConsole({ subject, html }) {
+async function sendViaConsole({ subject, html, devUrl }) {
   // Generated before the log line, not after, so the id printed here is
   // the same one persisted to emailProviderMessageId (services/email/index.js)
   // — a dev can correlate a masked console line back to the DB row
   // without the raw code ever touching the log.
   const providerMessageId = `dev-console-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  const preview = maskPreview(html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200));
+  const showLocalCredentials = process.env.NODE_ENV !== 'production' && process.env.PROCUREBOT_DEV_SHOW_CODES === '1';
+  const excerpt = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
+  const preview = showLocalCredentials ? excerpt : excerpt.replace(SIX_DIGIT_CODE, '******');
+  const link = showLocalCredentials ? localLink(devUrl) : '';
   // eslint-disable-next-line no-console
-  console.log(`[email:dev-console] id=${providerMessageId} subject="${subject}" preview="${preview}"`);
+  console.log(`[email:dev-console] id=${providerMessageId} subject="${subject}" preview="${preview}"${link ? ` url=${link}` : ''}`);
   return { providerMessageId, status: 'sent' };
 }
 

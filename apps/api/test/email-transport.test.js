@@ -26,6 +26,7 @@ describe('console email transport masks 6-digit codes', () => {
     else process.env.RESEND_API_KEY = originalKey;
     if (originalShow === undefined) delete process.env.PROCUREBOT_DEV_SHOW_CODES;
     else process.env.PROCUREBOT_DEV_SHOW_CODES = originalShow;
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
@@ -83,5 +84,29 @@ describe('console email transport masks 6-digit codes', () => {
 
     const line = logSpy.mock.calls[0][0];
     expect(line).toContain(result.providerMessageId);
+  });
+
+  test('only shows localhost links when development output is enabled', async () => {
+    vi.stubEnv('RESEND_API_KEY', undefined);
+    vi.stubEnv('PROCUREBOT_DEV_SHOW_CODES', '1');
+    const sendEmail = await freshSendEmail();
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const message = {
+      subject: 'Verify your email',
+      html: '<p>Enter code <strong>574655</strong>.</p>',
+      devUrl: 'http://localhost:5173/verify-email?token=local-demo',
+    };
+
+    await sendEmail(message);
+    expect(logSpy.mock.lastCall[0]).toContain(message.devUrl);
+
+    const hostedUrl = 'https://app.example.test/verify-email?token=hosted-demo';
+    await sendEmail({ ...message, devUrl: hostedUrl });
+    expect(logSpy.mock.lastCall[0]).not.toContain(hostedUrl);
+
+    vi.stubEnv('NODE_ENV', 'production');
+    await sendEmail(message);
+    expect(logSpy.mock.lastCall[0]).not.toContain(message.devUrl);
+    expect(logSpy.mock.lastCall[0]).not.toContain('574655');
   });
 });

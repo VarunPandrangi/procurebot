@@ -44,15 +44,17 @@ function safeSend(message) {
 }
 
 export async function sendVerificationEmail({ to, rawToken }) {
-  const { subject, html, text } = templates.verifyEmail({ verifyUrl: buildVerifyEmailUrl(rawToken) });
-  return safeSend({ to, from: PLATFORM_FROM, subject, html, text });
+  const verifyUrl = buildVerifyEmailUrl(rawToken);
+  const { subject, html, text } = templates.verifyEmail({ verifyUrl });
+  return safeSend({ to, from: PLATFORM_FROM, subject, html, text, devUrl: verifyUrl });
 }
 
 export async function sendMagicLinkEmail({ to, rawToken }) {
-  const { subject, html, text } = templates.verifyEmail({ verifyUrl: buildMagicLinkUrl(rawToken) });
+  const magicUrl = buildMagicLinkUrl(rawToken);
+  const { subject, html, text } = templates.verifyEmail({ verifyUrl: magicUrl });
   // Reuses the verify-email template's shape (a single confirm link) —
   // a magic link and an email-verification link are the same UX pattern.
-  return safeSend({ to, from: PLATFORM_FROM, subject: subject.replace('Verify your email address', 'Sign in to ProcureBot'), html, text });
+  return safeSend({ to, from: PLATFORM_FROM, subject: subject.replace('Verify your email address', 'Sign in to ProcureBot'), html, text, devUrl: magicUrl });
 }
 
 /**
@@ -63,10 +65,11 @@ export async function sendMagicLinkEmail({ to, rawToken }) {
  * already committed by the time send happens.
  */
 export async function sendTeammateInvite(tx, { orgId, inviteId, to, orgName, inviterEmail, role, rawToken }) {
+  const acceptUrl = buildInviteUrl(rawToken);
   const { subject, html, text } = templates.teammateInvite({
-    orgName, inviterEmail, role, acceptUrl: buildInviteUrl(rawToken),
+    orgName, inviterEmail, role, acceptUrl,
   });
-  const result = await safeSend({ to, from: PLATFORM_FROM, subject, html, text });
+  const result = await safeSend({ to, from: PLATFORM_FROM, subject, html, text, devUrl: acceptUrl });
   await tx.update(orgInvites).set({
     emailStatus: result.status === 'sent' ? 'sent' : 'queued',
     emailProviderMessageId: result.providerMessageId,
@@ -84,13 +87,15 @@ export async function sendTeammateInvite(tx, { orgId, inviteId, to, orgName, inv
  * it the supplier cannot exchange the link for a session at all.
  */
 export async function sendSupplierAccessEmails(tx, { orgId, accessTokenId, supplierEmail, orgName, itemName, rawToken, rawCode }) {
-  const invite = templates.supplierNegotiationInvite({ orgName, itemName, accessUrl: buildSupplierAccessUrl(rawToken) });
+  const accessUrl = buildSupplierAccessUrl(rawToken);
+  const invite = templates.supplierNegotiationInvite({ orgName, itemName, accessUrl });
   await safeSend({
     to: supplierEmail,
     from: `${orgName} via ProcureBot <notify@${SUPPLIER_FROM_DOMAIN}>`,
     subject: invite.subject,
     html: invite.html,
     text: invite.text,
+    devUrl: accessUrl,
   });
 
   const code = templates.supplierCode({ orgName, itemName, code: rawCode });
