@@ -1,326 +1,87 @@
-/* ===================================
-   MOBILE-FIRST RESPONSIVE DESIGN
-   ==================================== */
-
-/* Base Styles - Mobile (320px+) */
-.app-wrapper {
-  min-height: 100vh;
-  background: var(--color-bg-primary);
-  color: var(--color-text-primary);
-  font-family: var(--font-sans);
-  position: relative;
-  overflow-x: hidden;
-}
+.app-wrapper { min-height: 100vh; }
 
 .app-main {
-  position: relative;
-  z-index: 1;
-  padding-top: 80px;
-  min-height: 100vh;
+  width: min(100%, 1360px);
+  margin-inline: auto;
+  padding: clamp(1rem, 3vw, 2.5rem) clamp(1rem, 4vw, 3.4rem) 3.2rem;
 }
 
-/* ===================================
-   NAVIGATION - RESPONSIVE
-   ==================================== */
-
-.app-nav {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  background: var(--color-nav-bg);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  border-bottom: 1px solid var(--color-border-light);
-  z-index: var(--z-nav);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-  transition: background-color var(--transition-base), border-color var(--transition-base);
-}
+.app-nav { border-bottom: 1px solid var(--color-border-light); color: var(--color-text-primary); }
 
 .nav-container {
-  max-width: 1440px;
-  margin: 0 auto;
-  padding: var(--spacing-sm) var(--spacing-md);
-  display: flex;
+  width: min(100%, 1360px);
+  min-height: 64px;
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 4vw, 3.4rem);
+  display: grid;
+  grid-template-columns: auto 1fr auto;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--spacing-sm);
+  gap: clamp(1rem, 4vw, 3.35rem);
 }
 
 .nav-brand {
+  font-size: 1.22rem;
+  letter-spacing: -.036em;
+  font-weight: 700;
+  color: inherit;
+  text-decoration: none;
+}
+
+.nav-links, .nav-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
-  color: var(--color-accent);
-  font-weight: 700;
-  font-size: 18px;
-  letter-spacing: -0.02em;
+  gap: 1.2rem;
 }
 
-.nav-brand svg {
-  flex-shrink: 0;
-}
-
-.nav-logo {
-  height: 36px;
-  width: 36px;
-  object-fit: cover;
-  flex-shrink: 0;
-  border-radius: 50%;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-  transition: transform var(--transition-base);
-}
-
-.nav-logo:hover {
-  transform: scale(1.05);
-}
-
-.nav-brand-text {
-  display: none;
-}
-
-.nav-links {
-  display: flex;
-  gap: 4px;
-  flex: 1;
-  justify-content: center;
-}
+.nav-links { align-self: stretch; }
+.nav-actions { gap: .55rem; }
 
 .nav-link {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 8px 12px;
-  border-radius: var(--radius-md);
-  color: var(--color-text-secondary);
+  align-self: stretch;
   text-decoration: none;
-  font-weight: 500;
-  font-size: 14px;
-  transition: all var(--transition-fast);
   white-space: nowrap;
-}
-
-.nav-link span {
-  display: none;
-}
-
-.nav-link svg {
-  flex-shrink: 0;
-}
-
-.nav-link:hover {
-  background: var(--color-bg-tertiary);
-  color: var(--color-text-primary);
-}
-
-.nav-link.active {
-  background: var(--color-accent-light);
-  color: var(--color-accent);
-  font-weight: 600;
-}
-
-/* Nav Actions */
-.nav-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.nav-settings-btn {
-  position: relative;
-  padding: 8px;
-  background: var(--color-bg-secondary);
-  border: 1px solid var(--color-border-light);
-  border-radius: var(--radius-full);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all var(--transition-fast);
-  flex-shrink: 0;
   color: var(--color-text-secondary);
+  font-size: .88rem;
+  border-block: 1px solid transparent;
+  padding-block: .45rem;
 }
 
-.nav-settings-btn:hover {
-  background: var(--color-bg-tertiary);
-  transform: scale(1.05);
-  color: var(--color-text-primary);
+.nav-link.active { border-bottom-color: var(--color-accent); color: var(--color-text-primary); }
+.nav-link:hover { color: var(--color-accent); }
+
+.nav-organization {
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+  font-size: .82rem;
 }
 
-.nav-settings-btn.configured {
-  border-color: var(--color-accent);
-  color: var(--color-accent);
-}
-
-.nav-settings-dot {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 8px;
-  height: 8px;
-  background: var(--color-success);
-  border-radius: 50%;
-  border: 2px solid var(--color-bg-primary);
-}
-
-.nav-logo-svg {
-  flex-shrink: 0;
-  color: var(--color-accent);
-}
-
-/* Theme Toggle */
-.theme-toggle {
-  padding: 8px;
-  background: var(--color-bg-secondary);
-  border: 1px solid var(--color-border-light);
-  border-radius: var(--radius-full);
+.app-nav :is(.nav-settings-btn, .theme-toggle) {
+  display: grid;
+  place-items: center;
+  height: 36px;
+  width: 36px;
+  min-width: 0;
+  padding: 0;
+  color: var(--color-text-secondary);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
   cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all var(--transition-fast);
-  flex-shrink: 0;
 }
 
-.theme-toggle:hover {
-  background: var(--color-bg-tertiary);
-  transform: scale(1.05);
-}
+.app-nav :is(.nav-settings-btn, .theme-toggle):hover { color: var(--color-accent); }
+.app-nav :is(a, button):focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+.theme-toggle-track, .theme-toggle-thumb { display: grid; place-items: center; }
 
-.theme-toggle:active {
-  transform: scale(0.95);
-}
-
-.theme-toggle-track {
-  width: 44px;
-  height: 24px;
-  background: var(--color-bg-tertiary);
-  border-radius: var(--radius-full);
-  position: relative;
-  transition: all var(--transition-base);
-}
-
-.theme-toggle-thumb {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 20px;
-  height: 20px;
-  background: var(--color-accent);
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: white;
-  transition: all var(--transition-base);
-  transform: translateX(0);
-}
-
-[data-theme="dark"] .theme-toggle-thumb {
-  transform: translateX(20px);
-}
-
-/* ===================================
-   TABLET BREAKPOINT (768px)
-   ==================================== */
-
-@media (min-width: 768px) {
-  .app-main {
-    padding-top: 80px;
-  }
-
-  .nav-container {
-    padding: var(--spacing-md) var(--spacing-lg);
-  }
-
-  .nav-brand-text {
-    display: inline;
-  }
-
-  .nav-brand {
-    font-size: 20px;
-    gap: 12px;
-  }
-
-  .nav-logo {
-    height: 40px;
-    width: 40px;
-  }
-
-  .nav-links {
-    gap: 8px;
-    flex: initial;
-  }
-
-  .nav-link {
-    padding: 10px 20px;
-    font-size: 15px;
-    gap: 8px;
-  }
-
-  .nav-link span {
-    display: inline;
-  }
-}
-
-/* ===================================
-   DESKTOP BREAKPOINT (1024px)
-   ==================================== */
-
-@media (min-width: 1024px) {
-  .nav-container {
-    padding: var(--spacing-md) var(--spacing-xl);
-  }
-
-  .nav-brand {
-    font-size: 22px;
-  }
-
-  .nav-logo {
-    height: 44px;
-    width: 44px;
-  }
-
-  .nav-links {
-    gap: 12px;
-  }
-
-  .nav-link {
-    padding: 12px 24px;
-    font-size: 16px;
-  }
-
-  .nav-link:hover {
-    transform: translateY(-1px);
-    box-shadow: var(--shadow-sm);
-  }
-}
-
-/* ===================================
-   LARGE DESKTOP BREAKPOINT (1440px+)
-   ==================================== */
-
-@media (min-width: 1440px) {
-  .app-main {
-    padding-top: 90px;
-  }
-
-  .nav-container {
-    padding: var(--spacing-lg) var(--spacing-2xl);
-  }
-
-  .nav-brand {
-    font-size: 24px;
-  }
-
-  .nav-logo {
-    height: 48px;
-    width: 48px;
-  }
-
-  .nav-link {
-    font-size: 17px;
-  }
+@media (max-width: 690px) {
+  .nav-container { grid-template-columns: 1fr auto; gap: .5rem; padding-top: .4rem; }
+  .nav-organization { display: none; }
+  .nav-links { grid-column: 1 / -1; grid-row: 2; }
 }
 
 /* ===================================

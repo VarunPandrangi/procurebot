@@ -1,0 +1,43 @@
+name: Verify ProcureBot
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: procurebot_ci
+          POSTGRES_PASSWORD: ci-owner
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d procurebot_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:ci-owner@127.0.0.1:5432/procurebot_ci
+      APP_DATABASE_URL: postgresql://procurebot_app:ci-runtime@127.0.0.1:5432/procurebot_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run db:migrate --workspace=apps/api
+      - name: Set the disposable runtime role password
+        run: >-
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1
+          -c "ALTER ROLE procurebot_app PASSWORD 'ci-runtime'"
+      - run: npm run build
+      - run: npm test

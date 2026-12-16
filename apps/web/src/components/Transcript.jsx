@@ -6,12 +6,8 @@
 // row for either); what differs is which rows arrive and how a role
 // maps to "us" vs "them" for the viewer looking at it.
 //
-// The supplier must never see the word "bot", "AI", or any admission
-// that the buyer's side is automated — apps/api's own rendering prompt
-// writes bot messages to read as a person on the buying team, and this
-// component preserves that: a bot-authored message is labelled with the
-// counterparty's name for a supplier viewer, exactly like a human
-// buyer message would be.
+// Automated turns use the same layout as buyer messages with a distinct
+// author label, so both participants can tell them apart in the record.
 
 import './Transcript.css';
 
@@ -22,9 +18,9 @@ function sideFor(role, viewerRole) {
 
 function labelFor(role, viewerRole, counterpartyName) {
   if (role === 'system') return 'System';
+  if (role === 'bot') return 'Negotiation assistant';
   if (viewerRole === 'buyer') {
     if (role === 'buyer') return 'You';
-    if (role === 'bot') return 'Negotiator';
     return counterpartyName ?? 'Supplier';
   }
   if (role === 'supplier') return 'You';

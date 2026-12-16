@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { auth, ApiError } from '../../lib/api.js';
 import { useAuth } from '../../lib/useAuth.jsx';
+import AssemblyStage from '../../components/AssemblyStage.jsx';
 import './auth.css';
 
 export default function LoginPage() {
@@ -38,20 +39,16 @@ export default function LoginPage() {
     <main className="auth-shell auth-login">
       <section className="auth-login-context" aria-labelledby="negotiation-heading">
         <div className="auth-context-brand">ProcureBot</div>
-        <div>
-          <h2 id="negotiation-heading">The terms<br /><em>take shape.</em></h2>
-          <p>Set the terms, invite a supplier, and review the conversation as offers evolve.</p>
+        <div className="auth-context-copy">
+          <h2 id="negotiation-heading">Supplier<br />negotiations</h2>
+          <p>Set your buying terms, invite suppliers, and review every offer in one place.</p>
         </div>
-        <ol className="auth-context-stages" aria-label="Negotiation workflow">
-          <li>Set target terms</li>
-          <li>Review supplier replies</li>
-          <li>Confirm or escalate</li>
-        </ol>
+        <AssemblyStage />
       </section>
       <div className="auth-box">
 
         <h1 className="auth-title">Sign in</h1>
-        <p className="auth-subtitle">Continue negotiating where you left off.</p>
+        <p className="auth-subtitle">Open your buyer workspace.</p>
 
         {error && (
           <div role="alert" className="notice notice-error" style={{ marginBottom: 'var(--spacing-md)' }}>
@@ -66,7 +63,7 @@ export default function LoginPage() {
               id="email"
               className="field-control"
               type="email"
-              autoComplete="email"
+              autoComplete="username"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}

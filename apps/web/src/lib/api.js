@@ -134,6 +134,7 @@ export const negotiations = {
   list: (params, opts) => get(`/negotiations${query(params)}`, opts),
   get: (id, opts) => get(`/negotiations/${id}`, opts),
   state: (id, opts) => get(`/negotiations/${id}/state`, opts),
+  transcript: (id, opts) => get(`/negotiations/${id}/transcript`, opts),
   create: (body) => post('/negotiations', body),
   update: (id, body) => patch(`/negotiations/${id}`, body),
   remove: (id) => del(`/negotiations/${id}`),

@@ -144,7 +144,6 @@ export default function DashboardPage() {
       {rows !== null && rows.length === 0 && (
         <div className="empty">
           <div className="empty-line">No negotiations yet. Create one to start.</div>
-          <Link to="/negotiations/new" className="btn btn-primary">New negotiation</Link>
         </div>
       )}
 
@@ -156,6 +155,7 @@ export default function DashboardPage() {
                 key={f.key}
                 type="button"
                 className={`dash-chip${filter === f.key ? ' active' : ''}`}
+                aria-pressed={filter === f.key}
                 onClick={() => setFilter(f.key)}
               >
                 {f.label}

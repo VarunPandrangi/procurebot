@@ -94,7 +94,7 @@ function SupplierNegotiationInner() {
   return (
     <div className="sup-shell">
       <div className="sup-header">
-        <div className="sup-header-title">{negotiation.buyerCompanyName}</div>
+        <h1 className="sup-header-title">{negotiation.buyerCompanyName}</h1>
         <div className="sup-header-sub">{negotiation.itemName}{closed ? ' · Closed' : ''}</div>
       </div>
       <div className="sup-body">
@@ -104,6 +104,7 @@ function SupplierNegotiationInner() {
           <form className="composer" onSubmit={handleSend}>
             <textarea
               className="field-control"
+              aria-label="Message"
               placeholder="Type a message…"
               value={composer}
               onChange={(e) => setComposer(e.target.value)}

@@ -1,6 +1,6 @@
 # ProcureBot
 
-A multi-organization procurement negotiation workspace. Buyers draft negotiations around target terms, invite suppliers, and review live chat and structured negotiation state. A rules-based policy decides which negotiation moves are permitted. The optional language model extracts terms and drafts wording. Failed or ambiguous automated turns can be escalated to a buyer.
+A procurement negotiation workspace for buyers and suppliers. Draft terms, invite a supplier, track offers, and export a printable conversation record. A rules-based policy determines which moves are allowed. An optional language model interprets offers and writes the reply. When the model cannot safely continue, a buyer can take over.
 
 | Workspace | Role |
 | --- | --- |
@@ -9,6 +9,10 @@ A multi-organization procurement negotiation workspace. Buyers draft negotiation
 | [`packages/shared`](packages/shared) | Shared validation and plan definitions |
 
 ![ProcureBot buyer workspace sign-in](docs/screenshots/buyer-sign-in.jpg)
+
+The sign-in and setup screens feature a real-time 3D flange, bearing, and bolt. The assembly changes pose as the buyer advances through setup and holds still when reduced motion is enabled.
+
+[Negotiation setup](docs/screenshots/negotiation-setup.jpg) · [Buyer workspace](docs/screenshots/negotiation-workspace.jpg) · [Supplier workspace](docs/screenshots/supplier-workspace.jpg)
 
 ## Run locally
 
@@ -41,6 +45,7 @@ Open [http://localhost:5173](http://localhost:5173). The dev server forwards `/a
 2. For a local demo, set `PROCUREBOT_DEV_SHOW_CODES=1` in `apps/api/.env` and restart the API. Use the verification link from the API terminal, then send a supplier invitation. Configure Resend for actual email delivery.
 3. Open the supplier link in a separate browser session, enter the supplier code, and view messages from both sides. With the local demo setting enabled, the supplier link and code appear in the API terminal.
 4. Configure an LLM provider if you want automated extraction and responses, or send a reply as the buyer.
+5. In the buyer workspace, use **Export transcript** to view delivered messages in chronological order. Choose **Print or save PDF** to save the transcript through your browser.
 
 | Configuration | When to set it |
 | --- | --- |
@@ -63,6 +68,18 @@ npm test
 Use a dedicated migrated database for the full test suite. It creates test organizations and negotiations. The replay suite can also use an optional local legacy SQLite fixture.
 
 The web build outputs to `apps/web/dist/`. For hosted use, serve the built SPA with route fallback and route `/api` and `/socket.io` to the API under the same origin.
+
+## Bring over a legacy workspace
+
+This repository contains the web app, API, shared definitions, and the SQLite-to-PostgreSQL importer. A fresh install only needs this repository and PostgreSQL.
+
+To bring over old negotiations, make a local copy of the legacy SQLite database, migrate the destination PostgreSQL database, and run the importer with the runtime connection configured:
+
+```sh
+npm run import:legacy --workspace=apps/api -- "/absolute/path/to/negotiations.db" "Imported negotiations"
+```
+
+The importer creates an organization and carries over negotiations and their transcripts. It skips legacy access codes and provider keys. Review buyer memberships and imported price limits before sending new supplier invitations.
 
 See the [architecture](docs/ARCHITECTURE.md), [negotiation engine](docs/NEGOTIATION-ENGINE.md), and [supplier access design](docs/DECISION-supplier-access.md) for design history and implementation notes.
 

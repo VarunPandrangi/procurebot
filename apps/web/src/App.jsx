@@ -27,6 +27,7 @@ import AcceptInvitePage from './pages/auth/AcceptInvitePage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
 import WizardPage from './pages/WizardPage.jsx';
 import NegotiationPage from './pages/NegotiationPage.jsx';
+import TranscriptPage from './pages/TranscriptPage.jsx';
 import SettingsPage from './pages/SettingsPage.jsx';
 
 import SupplierAccessPage from './pages/supplier/SupplierAccessPage.jsx';
@@ -86,6 +87,7 @@ export default function App() {
               <Route path="/" element={<Protected><DashboardPage /></Protected>} />
               <Route path="/negotiations/new" element={<Protected><WizardPage /></Protected>} />
               <Route path="/negotiations/:id" element={<Protected><NegotiationPage /></Protected>} />
+              <Route path="/negotiations/:id/transcript" element={<ProtectedRoute><TranscriptPage /></ProtectedRoute>} />
               <Route path="/settings" element={<Protected><SettingsPage /></Protected>} />
 
               <Route path="*" element={<Navigate to="/" replace />} />
