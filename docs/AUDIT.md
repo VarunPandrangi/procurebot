@@ -1,5 +1,7 @@
 # ProcureBot — Legacy Codebase Audit
 
+This audit records the old split application from before the PostgreSQL rebuild. Use the current [project README](../README.md) to run or evaluate the consolidated application.
+
 **Date:** 2026-08-01
 **Scope:** `apps/web`, `apps/api`, `_legacy/procurebot-backend`, `_legacy/procurebot-frontend`, root config, and the production SQLite backup at `negotiations-backup.db`.
 **Method:** Full read of every source file (~30 files, ~7,500 lines including CSS). Static reading is supplemented by direct measurement of 20 real negotiations in `negotiations-backup.db` (2025-08-01 → 2025-10-05, 7 distinct buyers, 95 messages). Where a claim comes from measurement rather than reading, it says so. Where I am inferring, it says so.

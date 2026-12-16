@@ -96,7 +96,10 @@ export default function SupplierAccessPage() {
 
             <form className="auth-form" onSubmit={handleSubmit}>
               <div className="field">
+                <label className="field-label" htmlFor="supplier-code">Access code</label>
                 <input
+                  id="supplier-code"
+                  autoComplete="one-time-code"
                   className="field-control sup-code-input"
                   inputMode="numeric"
                   pattern="\d{6}"

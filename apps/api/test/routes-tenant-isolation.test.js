@@ -85,6 +85,26 @@ async function createMessage(cookie, negotiationId) {
   return res.body.id;
 }
 
+test('transcript is available only to the buyer organization and exports delivered messages', async () => {
+  const owner = await newOrgSession('TranscriptOwner');
+  const other = await newOrgSession('TranscriptOther');
+  const negotiationId = await createNegotiation(owner.cookie);
+  const messageId = await createMessage(owner.cookie, negotiationId);
+  const url = `/api/negotiations/${negotiationId}/transcript`;
+
+  await request(app).get(url).expect(401);
+  await request(app).get(url).set('Cookie', other.cookie).expect(404);
+  const response = await request(app).get(url).set('Cookie', owner.cookie)
+    .expect(200).expect('Cache-Control', 'private, no-store');
+
+  expect(response.body.messages).toEqual([{
+    id: messageId,
+    role: 'buyer',
+    content: 'Matrix test message',
+    visibleAt: expect.any(String),
+  }]);
+});
+
 const negotiationReplaceBody = {
   name: 'Updated name',
   itemName: 'Updated item',

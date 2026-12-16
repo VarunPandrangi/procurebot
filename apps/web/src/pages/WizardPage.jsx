@@ -24,6 +24,7 @@ import {
 } from '@procurebot/shared';
 import { negotiations as negotiationsApi, issues as issuesApi } from '../lib/api.js';
 import { useToast } from '../components/Toast.jsx';
+import AssemblyStage from '../components/AssemblyStage.jsx';
 import './wizard.css';
 
 const PRICE_SCALE = 2; // hundredths — this app's currencies are all 2-decimal in practice
@@ -185,13 +186,20 @@ export default function WizardPage() {
   );
 
   return (
-    <div className="wiz-shell">
-      <div className="wiz-steps">
+    <section className="wiz-shell" aria-labelledby="wizard-title">
+      <aside className="wiz-overview">
+        <h1 id="wizard-title">New <span>negotiation</span></h1>
+        <p>Set the item, supplier, and buying terms. You can review the draft before sending an invitation.</p>
+        <AssemblyStage step={step} />
+      </aside>
+      <div className="wiz-content">
+      <div className="wiz-steps" aria-label="Negotiation setup">
         {STEPS.map((s, i) => (
           <button
             key={s.key}
             type="button"
             className={`wiz-step-btn${i === step ? ' current' : ''}${i < step ? ' done' : ''}`}
+            aria-current={i === step ? 'step' : undefined}
             disabled={i > step && !(i === 1 ? canLeaveStep1() : i === 2 ? canLeaveStep1() && canLeaveStep2() : false)}
             onClick={() => setStep(i)}
           >
@@ -209,8 +217,7 @@ export default function WizardPage() {
       <form onSubmit={handleSubmit}>
         {step === 0 && (
           <div>
-            <h1 className="wiz-title">What are you buying?</h1>
-            <p className="wiz-subtitle">The essentials — everything else has a sensible default.</p>
+            <h2 className="wiz-title">What are you buying?</h2>
 
             <div className="field">
               <label className="field-label" htmlFor="itemName">Item</label>
@@ -235,14 +242,14 @@ export default function WizardPage() {
 
         {step === 1 && (
           <div>
-            <h1 className="wiz-title">Set your price</h1>
-            <p className="wiz-subtitle">Two numbers. The bot never reveals either to the supplier.</p>
+            <h2 className="wiz-title">Set your price</h2>
+            <p className="wiz-subtitle">Set the price the negotiation should aim for and the highest price you can accept.</p>
 
             <div className="wiz-row">
               <div className="field">
                 <label className="field-label" htmlFor="targetPrice">Target price</label>
                 <input id="targetPrice" className="field-control num" inputMode="decimal" required value={targetPrice} onChange={(e) => setTargetPrice(e.target.value)} placeholder="108.75" />
-                <span className="field-hint">What you'd like to pay. The bot opens better than this.</span>
+              <span className="field-hint">The unit price you want to reach.</span>
               </div>
               <div className="field">
                 <label className="field-label" htmlFor="currency">Currency</label>
@@ -256,15 +263,13 @@ export default function WizardPage() {
               <label className="field-label" htmlFor="walkAwayPrice">Walk-away price</label>
               <input id="walkAwayPrice" className="field-control num" inputMode="decimal" required value={walkAwayPrice} onChange={(e) => setWalkAwayPrice(e.target.value)} placeholder="115.00" />
               <span className="field-hint">
-                The price at which you would rather have no deal at all. Not "target plus a little
-                room" — the bot will use every unit of space between your target and this number,
-                and will never cross it.
+                The maximum unit price the policy can approve. The supplier does not see this limit.
               </span>
             </div>
 
             {roomBp !== null && (
               <div className="wiz-room-readout">
-                Giving the bot <span className="num">{(roomBp / 100).toFixed(1)}%</span> of room below target.
+                The walk-away price is <span className="num">{(roomBp / 100).toFixed(1)}%</span> above target.
                 {roomWarning && (
                   <div className="notice notice-warning" style={{ marginTop: 'var(--spacing-2xs)' }}>
                     <div className="notice-body">{roomWarning}</div>
@@ -287,7 +292,7 @@ export default function WizardPage() {
 
         {step === 2 && (
           <div>
-            <h1 className="wiz-title">Everything else</h1>
+            <h2 className="wiz-title">Review your settings</h2>
             <p className="wiz-subtitle">Pre-filled with sensible defaults. Skip straight to creating the negotiation if these work.</p>
 
             <div className="wiz-row">
@@ -388,6 +393,7 @@ export default function WizardPage() {
           </div>
         )}
       </form>
-    </div>
+      </div>
+    </section>
   );
 }

@@ -1,0 +1,52 @@
+.assembly-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1.25;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse closest-side at 44% 43%, var(--stage-rim, #c9d7e9), transparent),
+    radial-gradient(ellipse closest-side at 57% 56%, var(--stage-core, #a3b5ca), transparent);
+}
+
+.assembly-stage::before {
+  content: "";
+  position: absolute;
+  inset: 7%;
+  z-index: -1;
+  background: url("../assets/machined-flange.webp") center / contain no-repeat;
+  mask-image: radial-gradient(ellipse, #000 36%, transparent 72%);
+}
+
+.assembly-stage[data-ready]::before { display: none; }
+
+.assembly-stage::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background:
+    linear-gradient(90deg, transparent calc(50% - .5px), var(--stage-line, #284d6e38) 50%, transparent calc(50% + .5px)),
+    linear-gradient(0deg, transparent calc(50% - .5px), var(--stage-line, #284d6e38) 50%, transparent calc(50% + .5px)),
+    repeating-radial-gradient(ellipse at center, transparent 0 44px, var(--stage-line, #284d6e38) 45px, transparent 46px 65px);
+  mask-image: radial-gradient(ellipse, transparent 28%, #000 49%, transparent 72%);
+  pointer-events: none;
+}
+
+.assembly-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+[data-theme="dark"] .assembly-stage,
+.auth-login-context .assembly-stage {
+  --stage-rim: #314c79;
+  --stage-core: #243044;
+  --stage-line: #9bb9e644;
+}
+
+@keyframes form-arrive {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .auth-login .auth-box,
+  .wiz-content form > div { animation: form-arrive 280ms cubic-bezier(.2,.7,.2,1) both; }
+}

@@ -1,0 +1,31 @@
+.print-transcript {
+  max-width: 850px;
+  margin-inline: auto;
+  padding: 2rem clamp(1rem, 4vw, 3rem);
+}
+
+.print-transcript-actions {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  justify-content: space-between;
+  margin-bottom: 2rem;
+}
+
+.print-transcript-actions a { color: var(--color-accent); }
+.print-transcript article header { padding-bottom: 1.2rem; }
+.print-transcript article h1 { font-size: 2.35rem; letter-spacing: -.04em; overflow-wrap: anywhere; }
+.print-transcript-label { color: var(--color-text-secondary); margin-bottom: .6rem; }
+.print-transcript-message { border-top: 1px solid var(--color-border); padding-block: .7rem; }
+.print-transcript-message h2 { font-size: 1rem; }
+.print-transcript time { font-size: .82rem; color: var(--color-text-secondary); }
+.print-transcript-message p { margin-top: .3rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+@media print {
+  @page { margin: 17mm; }
+  body:has(.print-transcript) { background: white; color: black; }
+  .print-transcript { margin: 0; padding: 0; max-width: none; }
+  .print-transcript-actions { display: none; }
+  .print-transcript-message { border-color: #b1b7bf; break-inside: avoid; }
+  .print-transcript-label, .print-transcript time { color: #3f4b58; }
+}

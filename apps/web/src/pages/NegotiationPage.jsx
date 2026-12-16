@@ -5,7 +5,7 @@
 // and the escalation banner when the bot has stopped.
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   negotiations as negotiationsApi, messages as messagesApi, ApiError,
 } from '../lib/api.js';
@@ -90,7 +90,7 @@ export default function NegotiationPage() {
   useSocketEvent('needs_review', (payload) => {
     if (payload.negotiationId !== id) return;
     load().catch(() => {});
-    toast.warning('The bot stopped and needs a decision.', 8000);
+    toast.warning('The negotiation assistant needs your input.', 8000);
   });
 
   const pendingCountdown = negotiation?.pendingReplyAt
@@ -147,7 +147,7 @@ export default function NegotiationPage() {
     try {
       const { negotiation: updated } = await negotiationsApi.send(id);
       mergeNegotiation(updated);
-      toast.success('Sent. The supplier has been emailed a link and a code.');
+      toast.success('Supplier invitation sent.');
     } catch (err) {
       if (err instanceof ApiError && err.code === 'EMAIL_NOT_VERIFIED') {
         toast.error('Verify your email before sending a real negotiation — check Settings.');
@@ -212,7 +212,7 @@ export default function NegotiationPage() {
     <div className="neg-shell">
       <div className="neg-header">
         <div>
-          <div className="neg-title">{negotiation.name}</div>
+          <h1 className="neg-title">{negotiation.name}</h1>
           <div className="neg-subtitle">
             {negotiation.itemName !== negotiation.name && `${negotiation.itemName} · `}
             {negotiation.supplierCompanyName ?? negotiation.supplierEmail}
@@ -229,18 +229,19 @@ export default function NegotiationPage() {
         </div>
 
         <div className="neg-actions">
+          <Link className="neg-action-link" to={`/negotiations/${id}/transcript`}>Export transcript</Link>
           {isDraft && (
             <button type="button" className="btn btn-primary" onClick={handleSendToSupplier} disabled={busyAction === 'send'}>
               {busyAction === 'send' ? 'Sending…' : 'Send to supplier'}
             </button>
           )}
           {!isDraft && !isClosed && (
-            <button type="button" className="btn btn-secondary" onClick={handleReissue} disabled={busyAction === 'reissue'}>
+            <button type="button" className="neg-action-link" onClick={handleReissue} disabled={busyAction === 'reissue'}>
               Reissue access
             </button>
           )}
           {!isClosed && (
-            <button type="button" className="btn btn-secondary" onClick={() => setCloseReason('menu')} disabled={busyAction === 'close'}>
+            <button type="button" className="neg-action-link" onClick={() => setCloseReason('menu')} disabled={busyAction === 'close'}>
               Close
             </button>
           )}
@@ -300,6 +301,7 @@ export default function NegotiationPage() {
             <form className="composer" onSubmit={handleSend}>
               <textarea
                 className="field-control"
+                aria-label="Message"
                 placeholder="Reply, or intervene directly…"
                 value={composer}
                 onChange={(e) => setComposer(e.target.value)}

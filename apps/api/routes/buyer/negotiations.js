@@ -14,6 +14,7 @@ import {
 import * as negotiationsService from '../../services/negotiations.js';
 import * as negotiationState from '../../services/negotiationState.js';
 import * as supplierAccess from '../../services/supplierAccess.js';
+import { listMessagesForAudience } from '../../db/queries/messages.js';
 
 const router = Router();
 router.use(buyerSession());
@@ -34,6 +35,23 @@ router.get('/:id', validateParams(negotiationIdParamsSchema), async (req, res) =
   const negotiation = await req.withOrg((tx) =>
     negotiationsService.getNegotiationWithSupplier(tx, req.ctx.orgId, req.params.id));
   res.status(200).json(negotiation);
+});
+
+router.get('/:id/transcript', validateParams(negotiationIdParamsSchema), async (req, res) => {
+  const orgId = req.ctx.orgId;
+  const negotiationId = req.params.id;
+  const transcript = await req.withOrg(async (tx) => {
+    const negotiation = await negotiationsService.getNegotiationWithSupplier(tx, orgId, negotiationId);
+    const rows = await listMessagesForAudience(tx, { orgId, negotiationId, audience: 'supplier' });
+    return {
+      name: negotiation.name,
+      itemName: negotiation.itemName,
+      supplierName: negotiation.supplierCompanyName ?? negotiation.supplierEmail,
+      status: negotiation.status,
+      messages: rows.map(({ id, role, content, visibleAt }) => ({ id, role, content, visibleAt })),
+    };
+  });
+  res.set('Cache-Control', 'private, no-store').json(transcript);
 });
 
 // Everything the negotiation view needs that isn't the transcript:

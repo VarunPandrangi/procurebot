@@ -34,12 +34,15 @@
 }
 
 .sup-header {
-  padding: var(--spacing-sm) var(--spacing-md);
+  width: min(100%, 900px);
+  margin-inline: auto;
+  padding: var(--spacing-lg) var(--spacing-md) var(--spacing-md);
   border-bottom: 1px solid var(--color-border-light);
 }
 .sup-header-title {
-  font-size: var(--font-size-lg);
+  font-size: clamp(1.65rem, 4vw, 2.75rem);
   font-weight: var(--font-weight-semibold);
+  letter-spacing: -.04em;
 }
 .sup-header-sub {
   font-size: var(--font-size-13);
@@ -48,7 +51,7 @@
 
 .sup-body {
   flex: 1;
-  max-width: 720px;
+  max-width: 900px;
   width: 100%;
   margin: 0 auto;
   padding: var(--spacing-md);
