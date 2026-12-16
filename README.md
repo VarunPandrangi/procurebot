@@ -1,0 +1,65 @@
+# ProcureBot
+
+A multi-organization procurement negotiation workspace. Buyers draft negotiations around target terms, invite suppliers, and review live chat and structured negotiation state. A rules-based policy decides which negotiation moves are permitted. The optional language model extracts terms and drafts wording. Failed or ambiguous automated turns can be escalated to a buyer.
+
+| Workspace | Role |
+| --- | --- |
+| [`apps/web`](apps/web) | React and Vite buyer and supplier workspaces |
+| [`apps/api`](apps/api) | Express API, Socket.IO, Drizzle and PostgreSQL |
+| [`packages/shared`](packages/shared) | Shared validation and plan definitions |
+
+## Run locally
+
+Use Node.js 22 or later, npm and a local PostgreSQL instance. Run these commands from the repository root.
+
+```sh
+npm ci
+createdb procurebot
+cp apps/api/.env.example apps/api/.env
+```
+
+Use `Copy-Item apps/api/.env.example apps/api/.env` in PowerShell. Set `DATABASE_URL` to the database owner or migration connection. Set `APP_DATABASE_URL` to the separate `procurebot_app` runtime connection. The runtime role is created by the migrations and uses PostgreSQL row-level security. The migration account needs permission to create the role.
+
+```sh
+npm run db:migrate --workspace=apps/api
+psql -d procurebot
+```
+
+In `psql`, run `\password procurebot_app` as the role administrator and enter the local password you set in `APP_DATABASE_URL`. When the database is remote or uses a different user, pass the same migration connection details to `psql`. Exit with `\q`, then start the API and web workspace.
+
+```sh
+npm run dev
+```
+
+Open [http://localhost:5173](http://localhost:5173). The dev server forwards `/api` and `/socket.io` to port 5000, and `GET /api/health` is the API liveness check.
+
+## Try a negotiation
+
+1. Create a buyer account and organization, then draft a negotiation with synthetic terms.
+2. For a local demo, set `PROCUREBOT_DEV_SHOW_CODES=1` in `apps/api/.env` and restart the API. Use the verification link from the API terminal, then send a supplier invitation. Configure Resend for actual email delivery.
+3. Open the supplier link in a separate browser session, enter the supplier code, and view messages from both sides. With the local demo setting enabled, the supplier link and code appear in the API terminal.
+4. Configure an LLM provider if you want automated extraction and responses, or send a reply as the buyer.
+
+| Configuration | When to set it |
+| --- | --- |
+| `DATABASE_URL`, `APP_DATABASE_URL` | Migrations and database-backed API work |
+| `RESEND_API_KEY`, `EMAIL_FROM_ADDRESS`, `EMAIL_SUPPLIER_FROM_DOMAIN` | Actual email delivery |
+| `RESEND_WEBHOOK_SECRET` | Resend event delivery |
+| `LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL` | Model-backed negotiation turns |
+| `PORT`, `WEB_ORIGIN` | Override the API port or web origin in `apps/api/.env` |
+| `VITE_API_TARGET` | Set in `apps/web/.env` if the API is running on a different origin |
+
+## Checks
+
+```sh
+npm run build
+npm test --workspace=apps/web
+npm test --workspace=apps/api -- policy-engine validation email-transport
+npm test
+```
+
+Use a dedicated migrated database for the full test suite. It creates test organizations and negotiations. The replay suite can also use an optional local legacy SQLite fixture.
+
+The web build outputs to `apps/web/dist/`. For hosted use, serve the built SPA with route fallback and route `/api` and `/socket.io` to the API under the same origin.
+
+See the [architecture](docs/ARCHITECTURE.md), [negotiation engine](docs/NEGOTIATION-ENGINE.md), and [supplier access design](docs/DECISION-supplier-access.md) for design history and implementation notes.

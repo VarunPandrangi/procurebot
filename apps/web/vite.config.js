@@ -14,31 +14,32 @@
 //   - socket.io needs ws:true or the upgrade request 404s and the client
 //     silently falls back to long-polling.
 
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 
-const API_TARGET = process.env.VITE_API_TARGET || 'http://localhost:5000';
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), 'VITE_');
+  const apiTarget = env.VITE_API_TARGET || 'http://localhost:5000';
 
-export default defineConfig({
-  plugins: [react()],
-  server: {
-    port: 5173,
-    // Fail loudly rather than silently moving to 5174 — WEB_ORIGIN on the
-    // API side defaults to :5173, and a shifted port turns into a
-    // confusing CORS/cookie failure at the worst moment.
-    strictPort: true,
-    proxy: {
-      '/api': { target: API_TARGET, changeOrigin: true },
-      '/socket.io': { target: API_TARGET, changeOrigin: true, ws: true },
+  return {
+    plugins: [react()],
+    server: {
+      port: 5173,
+      // Keep the web origin aligned with the API's cookie and CORS settings.
+      strictPort: true,
+      proxy: {
+        '/api': { target: apiTarget, changeOrigin: true },
+        '/socket.io': { target: apiTarget, changeOrigin: true, ws: true },
+      },
     },
-  },
-  build: {
-    outDir: 'dist',
-    sourcemap: true,
-  },
-  test: {
-    environment: 'jsdom',
-    globals: true,
-    setupFiles: ['./src/test/setup.js'],
-  },
+    build: {
+      outDir: 'dist',
+      sourcemap: true,
+    },
+    test: {
+      environment: 'jsdom',
+      globals: true,
+      setupFiles: ['./src/test/setup.js'],
+    },
+  };
 });
