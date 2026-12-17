@@ -12,7 +12,9 @@ A procurement negotiation workspace for buyers and suppliers. Draft terms, invit
 
 The sign-in and setup screens feature a real-time 3D flange, bearing, and bolt. The assembly changes pose as the buyer advances through setup and holds still when reduced motion is enabled.
 
-[Negotiation setup](docs/screenshots/negotiation-setup.jpg) · [Buyer workspace](docs/screenshots/negotiation-workspace.jpg) · [Dark workspace](docs/screenshots/conversation-dark.jpg) · [Supplier workspace](docs/screenshots/supplier-workspace.jpg)
+[Buyer pipeline](docs/screenshots/buyer-pipeline.jpg) · [Negotiation setup](docs/screenshots/negotiation-setup.jpg) · [Conversation](docs/screenshots/negotiation-workspace.jpg) · [Dark workspace](docs/screenshots/conversation-dark.jpg) · [Supplier workspace](docs/screenshots/supplier-workspace.jpg)
+
+The buyer pipeline groups negotiations by status and lists upcoming deadlines. Filter the records with the keyboard or search by item, negotiation name, or supplier.
 
 ## Run locally
 
