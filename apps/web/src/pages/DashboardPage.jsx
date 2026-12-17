@@ -13,8 +13,11 @@
 // where exactly one state is fetched.
 
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import { Toggle } from '@base-ui/react/toggle';
+import { ToggleGroup } from '@base-ui/react/toggle-group';
 import { negotiations as negotiationsApi } from '../lib/api.js';
+import AssemblyStage from '../components/AssemblyStage.jsx';
 import { useToast } from '../components/Toast.jsx';
 import StateBadge from '../components/StateBadge.jsx';
 import { deriveState, deadlineLabel, timeAgo } from '../lib/format.js';
@@ -32,7 +35,7 @@ const FILTERS = [
 function SortHeader({ label, sortKey, sort, setSort, className }) {
   const active = sort.key === sortKey;
   return (
-    <th className={className}>
+    <th className={className} aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
       <button
         type="button"
         onClick={() => setSort((s) => (
@@ -48,8 +51,8 @@ function SortHeader({ label, sortKey, sort, setSort, className }) {
 
 export default function DashboardPage() {
   const toast = useToast();
-  const navigate = useNavigate();
   const [rows, setRows] = useState(null); // null = loading
+  const [total, setTotal] = useState(0);
   const [loadError, setLoadError] = useState(null);
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
@@ -58,7 +61,11 @@ export default function DashboardPage() {
   useEffect(() => {
     let cancelled = false;
     negotiationsApi.list({ limit: 100 })
-      .then((res) => { if (!cancelled) setRows(res.negotiations); })
+      .then((res) => {
+        if (cancelled) return;
+        setRows(res.negotiations);
+        setTotal(res.total);
+      })
       .catch((err) => { if (!cancelled) setLoadError(err.message); });
     return () => { cancelled = true; };
   }, []);
@@ -108,6 +115,14 @@ export default function DashboardPage() {
     return sorted;
   }, [rows, filter, search, sort]);
 
+  const upcoming = useMemo(() => {
+    const now = Date.now();
+    return (rows ?? [])
+      .filter((r) => r.status !== 'draft' && r.status !== 'closed' && Date.parse(r.deadlineAt) > now)
+      .sort((a, b) => Date.parse(a.deadlineAt) - Date.parse(b.deadlineAt))
+      .slice(0, 3);
+  }, [rows]);
+
   async function handleResume(id, e) {
     e.preventDefault();
     e.stopPropagation();
@@ -121,11 +136,15 @@ export default function DashboardPage() {
   }
 
   return (
-    <div className="responsive-container" style={{ paddingTop: 'var(--spacing-md)', paddingBottom: 'var(--spacing-xl)' }}>
-      <div className="dash-header">
-        <h1 className="dash-title">Negotiations</h1>
-        <Link to="/negotiations/new" className="btn btn-primary">New negotiation</Link>
-      </div>
+    <div className="dash-workspace">
+      <header className="dash-hero">
+        <div>
+          <h1 className="dash-title">Negotiations</h1>
+          <p>Track supplier responses, review decisions, and keep buying deadlines in view.</p>
+          <Link to="/negotiations/new" className="dash-start">New negotiation <span aria-hidden="true">↗</span></Link>
+        </div>
+        <AssemblyStage className="dash-assembly" />
+      </header>
 
       {loadError && (
         <div className="notice notice-error" style={{ marginBottom: 'var(--spacing-md)' }}>
@@ -142,26 +161,60 @@ export default function DashboardPage() {
       )}
 
       {rows !== null && rows.length === 0 && (
-        <div className="empty">
-          <div className="empty-line">No negotiations yet. Create one to start.</div>
-        </div>
+        <section className="dash-first" aria-labelledby="dash-first-title">
+          <h2 id="dash-first-title">Prepare your first negotiation</h2>
+          <dl>
+            <div><dt>Define the purchase</dt><dd>Have the item, quantity, and supplier’s email ready.</dd></div>
+            <div><dt>Set price guardrails</dt><dd>Choose a target price and the most you are willing to pay.</dd></div>
+            <div><dt>Review the invitation</dt><dd>Save a draft and send it once the buying terms are ready.</dd></div>
+          </dl>
+        </section>
       )}
 
       {rows !== null && rows.length > 0 && (
         <>
+          <div className="dash-overview">
+            <section aria-labelledby="dash-queue-title">
+              <h2 id="dash-queue-title">Pipeline</h2>
+              <div className="dash-pipeline">
+                {[
+                  ['escalated', 'Needs input'],
+                  ['awaiting_supplier', 'Awaiting supplier'],
+                  ['active', 'Live'],
+                  ['closed', 'Closed'],
+                ].map(([key, label]) => (
+                  <button key={key} type="button" onClick={() => setFilter(key)}
+                    aria-pressed={filter === key} className={`dash-metric dash-metric-${key}`}>
+                    <strong>{counts[key]}</strong>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {total > rows.length && <p className="dash-note">Showing the {rows.length} most recently updated of {total} negotiations.</p>}
+            </section>
+            <section className="dash-dates" aria-labelledby="dash-dates-title">
+              <h2 id="dash-dates-title">Upcoming deadlines</h2>
+              {upcoming.length === 0 ? <p>No open negotiations have an upcoming deadline.</p> : (
+                <ul>
+                  {upcoming.map((r) => (
+                    <li key={r.id}>
+                      <Link to={`/negotiations/${r.id}`}>{r.name}</Link>
+                      <time dateTime={r.deadlineAt}>{deadlineLabel(r.deadlineAt)}</time>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
           <div className="dash-filters">
-            {FILTERS.map((f) => (
-              <button
-                key={f.key}
-                type="button"
-                className={`dash-chip${filter === f.key ? ' active' : ''}`}
-                aria-pressed={filter === f.key}
-                onClick={() => setFilter(f.key)}
-              >
-                {f.label}
-                <span className="count">{counts[f.key] ?? 0}</span>
-              </button>
-            ))}
+            <ToggleGroup className="dash-tabs" aria-label="Filter negotiations" value={[filter]}
+              onValueChange={(value) => { if (value.length) setFilter(value[0]); }}>
+              {FILTERS.map((f) => (
+                <Toggle key={f.key} value={f.key} className="dash-chip">
+                  {f.label}<span className="count">{counts[f.key] ?? 0}</span>
+                </Toggle>
+              ))}
+            </ToggleGroup>
             <input
               className="field-control dash-search"
               placeholder="Search…"
@@ -192,20 +245,14 @@ export default function DashboardPage() {
                 <tbody>
                   {visible.map((r) => {
                     const state = deriveState(r);
-                    const open = () => navigate(`/negotiations/${r.id}`);
                     return (
                       <tr
                         key={r.id}
                         className={r.status === 'escalated' ? 'is-escalated' : undefined}
-                        onClick={open}
-                        onKeyDown={(e) => { if (e.key === 'Enter') open(); }}
-                        tabIndex={0}
-                        role="link"
-                        style={{ cursor: 'pointer' }}
                       >
                         <td style={{ width: '140px' }}><StateBadge negotiation={r} /></td>
                         <td>
-                          {r.name}
+                          <Link className="dash-record-link" to={`/negotiations/${r.id}`}>{r.name}</Link>
                           {/* The wizard defaults name to itemName (there is no
                               separate "negotiation name" field in step 1) — only
                               show the second line when a buyer has actually made

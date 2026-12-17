@@ -13,6 +13,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@base-ui/react": "1.9.0",
     "@fontsource/ibm-plex-sans": "5.2.8",
     "@procurebot/shared": "*",
     "react": "^19.1.1",
