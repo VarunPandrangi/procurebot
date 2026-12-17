@@ -101,9 +101,14 @@
   color: var(--color-text-secondary);
   font-size: .84rem;
 }
-.dash-chip[data-pressed] { color: var(--color-accent); border-bottom-color: var(--color-accent); }
 .dash-chip:hover { color: var(--color-text-primary); }
 .dash-chip .count { color: var(--color-text-tertiary); font-size: .73rem; }
+.dash-tabs .dash-chip[aria-pressed="true"] {
+  background: var(--color-accent-light);
+  color: var(--color-accent);
+  border-bottom-color: var(--color-accent);
+}
+.dash-tabs .dash-chip[aria-pressed="true"] .count { color: inherit; }
 .dash-search { width: min(100%, 14rem); }
 .dash-item-name { font-size: .8rem; color: var(--color-text-secondary); }
 .dash-workspace .data-table th button { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; }
