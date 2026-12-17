@@ -1,77 +1,99 @@
-/*
-  A log, not a chat bubble stack — restraint over decoration, per
-  docs/DESIGN-PRINCIPLES.md's "trading terminal, not consumer app"
-  direction. Own-side messages get a hairline left rule for scanning,
-  not a coloured bubble.
-*/
-
 .transcript {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-sm);
 }
 
 .transcript-row {
-  padding: var(--spacing-2xs) 0 var(--spacing-2xs) var(--spacing-sm);
-  border-left: 2px solid var(--color-border-light);
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  gap: .8rem;
+  padding: 1.08rem 0;
+  border-bottom: 1px solid var(--color-border-light);
 }
 
-.transcript-own {
-  border-left-color: var(--color-accent);
-}
-
-.transcript-system {
-  border-left-color: var(--color-neutral);
-}
-.transcript-system .transcript-content {
+.transcript-initials {
+  display: grid;
+  place-items: center;
+  align-self: start;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  border: 1px solid var(--color-border);
   color: var(--color-text-secondary);
-  font-style: italic;
+  font-size: .7rem;
+  font-weight: 650;
+  letter-spacing: .03em;
 }
 
-.transcript-row.is-pending {
-  border-left-style: dashed;
-  opacity: 0.75;
+.transcript-own .transcript-initials {
+  border-color: transparent;
+  background: var(--color-accent-light);
+  color: var(--color-accent);
 }
+
+.transcript-system .transcript-content { color: var(--color-text-secondary); }
+.transcript-row.is-pending .transcript-initials { border-style: dashed; border-color: var(--color-accent); }
 
 .transcript-meta {
   display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
   justify-content: space-between;
-  gap: var(--spacing-sm);
-  font-size: var(--font-size-2xs);
-  color: var(--color-text-tertiary);
-  margin-bottom: var(--spacing-3xs);
+  gap: 0 .7rem;
+  margin-bottom: .24rem;
 }
 
 .transcript-label {
+  font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
-  color: var(--color-text-secondary);
+  color: var(--color-text-primary);
 }
 
 .transcript-time {
-  font-family: var(--font-mono);
+  font-size: .76rem;
   font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
   white-space: nowrap;
 }
 
 .transcript-content {
-  font-size: var(--font-size-sm);
-  line-height: var(--line-height-base);
+  font-size: 1rem;
+  line-height: 1.6;
   color: var(--color-text-primary);
   white-space: pre-wrap;
-  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .composer {
   display: flex;
-  gap: var(--spacing-xs);
+  gap: .75rem;
   align-items: flex-end;
-  margin-top: var(--spacing-md);
-  padding-top: var(--spacing-md);
-  border-top: 1px solid var(--color-border-light);
+  margin-top: 1.5rem;
+  border-bottom: 1px solid var(--color-border);
+  padding-bottom: .55rem;
 }
 
-.composer textarea {
+.composer:focus-within { border-bottom-color: var(--color-accent); }
+
+.composer textarea.field-control {
   flex: 1;
-  resize: none;
-  min-height: 44px;
+  width: 0;
+  min-height: 3rem;
+  resize: vertical;
+  border: 0;
+  border-radius: 0;
+  padding-inline: 0;
+  background: transparent;
+}
+
+.composer textarea.field-control:focus {
+  box-shadow: none;
+  outline: none;
+}
+
+.composer button.btn {
+  min-height: 42px;
+  padding: .55rem 1rem;
+  border-radius: 5px;
+  font-size: .88rem;
 }

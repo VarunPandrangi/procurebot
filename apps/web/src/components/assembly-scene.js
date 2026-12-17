@@ -1,7 +1,7 @@
 import {
-  ACESFilmicToneMapping, Color, CylinderGeometry, DirectionalLight, ExtrudeGeometry,
+  ACESFilmicToneMapping, CanvasTexture, Color, CylinderGeometry, DirectionalLight, ExtrudeGeometry,
   Group, HemisphereLight, Mesh, MeshPhysicalMaterial, Path, PerspectiveCamera,
-  PMREMGenerator, Scene, Shape, TorusGeometry, WebGLRenderer, MathUtils,
+  PMREMGenerator, RepeatWrapping, Scene, Shape, TorusGeometry, WebGLRenderer, MathUtils,
 } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
@@ -25,17 +25,48 @@ function machinedRing(radius, bore, thickness, boltHoles = []) {
   });
 }
 
-function metal(color, roughness) {
-  return new MeshPhysicalMaterial({ color, roughness, metalness: .9, clearcoat: .22 });
+function machiningTexture() {
+  const image = document.createElement('canvas');
+  const size = 512;
+  image.width = image.height = size;
+  const context = image.getContext('2d');
+  const texture = context.createImageData(size, size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const radius = Math.hypot(x - size / 2, y - size / 2);
+      const cutting = 12 * Math.sin(radius * 1.9) + 7 * Math.sin(radius * .38);
+      const grain = ((x * 7219 ^ y * 131) % 31) - 15;
+      const lightness = 170 + cutting + grain;
+      const offset = (y * size + x) * 4;
+      texture.data[offset] = lightness;
+      texture.data[offset + 1] = lightness;
+      texture.data[offset + 2] = lightness;
+      texture.data[offset + 3] = 255;
+    }
+  }
+  context.putImageData(texture, 0, 0);
+  const map = new CanvasTexture(image);
+  map.wrapS = map.wrapT = RepeatWrapping;
+  map.repeat.set(.27, .27);
+  map.offset.set(.5, .5);
+  return map;
+}
+
+function metal(color, roughness, machining) {
+  return new MeshPhysicalMaterial({
+    color, roughness, metalness: .92, clearcoat: .16,
+    roughnessMap: machining, bumpMap: machining, bumpScale: .016,
+  });
 }
 
 function createAssembly(scene) {
   const assembly = new Group();
   scene.add(assembly);
-  const steel = metal('#d9e6fc', .28);
-  const core = metal('#738bab', .22);
-  const bronze = metal('#bd8451', .29);
-  const grooves = metal('#8797ae', .38);
+  const machining = machiningTexture();
+  const steel = metal('#b5c5db', .45, machining);
+  const core = metal('#566b8b', .37, machining);
+  const bronze = metal('#aa6f40', .46, machining);
+  const grooves = metal('#62748a', .53, machining);
 
   const flange = new Mesh(machinedRing(1.72, .76, .22, HOLES.map(([x, y]) => [x, y, .157])), steel);
   flange.position.z = -.43;
@@ -69,7 +100,7 @@ function createAssembly(scene) {
     ridge.position.z = -.14 - index * .048;
     fastener.add(ridge);
   }
-  return { assembly, bearing, fastener };
+  return { assembly, bearing, fastener, machining };
 }
 
 export function mountAssembly(host, getStep) {
@@ -94,7 +125,7 @@ export function mountAssembly(host, getStep) {
   const key = new DirectionalLight('#fff1d9', 2.8);
   key.position.set(2, 3, 5);
   scene.add(key, rim, new HemisphereLight(new Color('#dde8ff'), new Color('#352720'), 1.6));
-  const { assembly, bearing, fastener } = createAssembly(scene);
+  const { assembly, bearing, fastener, machining } = createAssembly(scene);
   const preferences = matchMedia('(prefers-reduced-motion: reduce)');
   const start = performance.now();
   let visible = true;
@@ -173,6 +204,7 @@ export function mountAssembly(host, getStep) {
     });
     geometries.forEach(geometry => geometry.dispose());
     materials.forEach(material => material.dispose());
+    machining.dispose();
     reflections.dispose();
     renderer.dispose();
     renderer.domElement.remove();

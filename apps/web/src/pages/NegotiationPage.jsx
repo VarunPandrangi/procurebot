@@ -4,8 +4,8 @@
 // issue, the concession ledger made legible, the pending-reply countdown,
 // and the escalation banner when the bot has stopped.
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
 import {
   negotiations as negotiationsApi, messages as messagesApi, ApiError,
 } from '../lib/api.js';
@@ -29,7 +29,6 @@ const CLOSE_REASONS = [
 
 export default function NegotiationPage() {
   const { id } = useParams();
-  const navigate = useNavigate();
   const toast = useToast();
   const { emailVerified } = useAuth();
 
@@ -100,7 +99,7 @@ export default function NegotiationPage() {
   async function handleSend(e) {
     e.preventDefault();
     const content = composer.trim();
-    if (!content) return;
+    if (!content || sending) return;
     setSending(true);
     try {
       const message = await messagesApi.create(id, content);
@@ -109,7 +108,7 @@ export default function NegotiationPage() {
       // Posting clears escalation server-side — reflect that locally
       // without waiting for the socket round trip.
       if (negotiation?.status === 'escalated') {
-        setNegotiation((prev) => (prev ? { ...prev, status: 'active', escalationReason: null } : prev));
+        setNegotiation((prev) => (prev ? { ...prev, status: 'active', escalatedAt: null, escalationReason: null } : prev));
       }
     } catch (err) {
       toast.error(err.message);
@@ -209,25 +208,16 @@ export default function NegotiationPage() {
   }
 
   return (
-    <div className="neg-shell">
-      <div className="neg-header">
+    <article className="neg-shell neg-workspace" aria-labelledby="neg-title">
+      <header className="neg-header">
         <div>
-          <h1 className="neg-title">{negotiation.name}</h1>
-          <div className="neg-subtitle">
+          <Link to="/" className="neg-back"><span aria-hidden="true">←</span> Negotiations</Link>
+          <h1 className="neg-title" id="neg-title">{negotiation.name}</h1>
+          <p className="neg-subtitle">
             {negotiation.itemName !== negotiation.name && `${negotiation.itemName} · `}
             {negotiation.supplierCompanyName ?? negotiation.supplierEmail}
-          </div>
-          <div style={{ marginTop: 'var(--spacing-2xs)', display: 'flex', gap: 'var(--spacing-sm)', alignItems: 'center' }}>
-            <StateBadge negotiation={negotiation} now={now} />
-            {pendingCountdown && (
-              <span className="neg-countdown">reply in {pendingCountdown}</span>
-            )}
-            <span className="num" style={{ color: 'var(--color-text-tertiary)', fontSize: 'var(--font-size-13)' }}>
-              round {negotiation.roundNumber}/{negotiation.plannedRounds}
-            </span>
-          </div>
+          </p>
         </div>
-
         <div className="neg-actions">
           <Link className="neg-action-link" to={`/negotiations/${id}/transcript`}>Export transcript</Link>
           {isDraft && (
@@ -235,17 +225,30 @@ export default function NegotiationPage() {
               {busyAction === 'send' ? 'Sending…' : 'Send to supplier'}
             </button>
           )}
-          {!isDraft && !isClosed && (
-            <button type="button" className="neg-action-link" onClick={handleReissue} disabled={busyAction === 'reissue'}>
-              Reissue access
-            </button>
-          )}
           {!isClosed && (
-            <button type="button" className="neg-action-link" onClick={() => setCloseReason('menu')} disabled={busyAction === 'close'}>
-              Close
-            </button>
+            <details className="neg-management">
+              <summary>Manage</summary>
+              <div>
+                {!isDraft && (
+                  <button type="button" onClick={handleReissue} disabled={busyAction === 'reissue'}>
+                    Reissue supplier access
+                  </button>
+                )}
+                <button type="button" onClick={(event) => {
+                  event.currentTarget.closest('details').open = false;
+                  setCloseReason('menu');
+                }} disabled={busyAction === 'close'}>
+                  Close negotiation
+                </button>
+              </div>
+            </details>
           )}
         </div>
+      </header>
+      <div className="neg-status-line">
+        <StateBadge negotiation={negotiation} now={now} />
+        <span>Round {negotiation.roundNumber} of {negotiation.plannedRounds}</span>
+        {pendingCountdown && <span className="neg-countdown">Reply in {pendingCountdown}</span>}
       </div>
 
       {!emailVerified && isDraft && (
@@ -289,7 +292,8 @@ export default function NegotiationPage() {
       />
 
       <div className="neg-layout">
-        <div>
+        <section className="neg-conversation" aria-labelledby="conversation-title">
+          <h2 id="conversation-title" className="neg-section-title">Conversation</h2>
           <Transcript
             messages={msgs}
             viewerRole="buyer"
@@ -300,43 +304,45 @@ export default function NegotiationPage() {
           {canSend && (
             <form className="composer" onSubmit={handleSend}>
               <textarea
+                id="neg-message"
                 className="field-control"
                 aria-label="Message"
-                placeholder="Reply, or intervene directly…"
+                placeholder="Write to the supplier…"
                 value={composer}
                 onChange={(e) => setComposer(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) handleSend(e); }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) handleSend(e);
+                }}
               />
               <button type="submit" className="btn btn-primary" disabled={sending || !composer.trim()}>
                 {sending ? 'Sending…' : 'Send'}
               </button>
             </form>
           )}
-        </div>
+        </section>
 
-        <div className="neg-side">
+        <aside className="neg-side" aria-labelledby="buyer-terms-title">
           <div>
-            <div className="neg-panel-title">Positions</div>
+            <h2 id="buyer-terms-title" className="neg-section-title">Buying terms</h2>
+            <p className="neg-private">Private to your organization</p>
             {state.issues.length === 0 && <div className="empty-line">No issues configured.</div>}
             {state.issues.map((issue) => (
               <div key={issue.id} className="neg-issue">
-                <div className="neg-issue-key">{issue.issueKey.replace(/_/g, ' ')}</div>
-                <div className="neg-issue-grid">
-                  <div><div className="lbl">Target</div><span className="num">{formatMoney(issue.targetValue, issue.valueScale, issue.currency) ?? '—'}</span></div>
-                  <div><div className="lbl">Floor</div><span className="num">{formatMoney(issue.walkAwayValue, issue.valueScale, issue.currency) ?? '—'}</span></div>
-                  <div><div className="lbl">Ours</div><span className="num">{formatMoney(issue.ourValue, issue.valueScale, issue.currency) ?? '—'}</span></div>
-                  <div><div className="lbl">Theirs</div><span className="num">{formatMoney(issue.theirValue, issue.valueScale, issue.currency) ?? '—'}</span></div>
-                </div>
-                <div style={{ marginTop: 'var(--spacing-3xs)', fontSize: 'var(--font-size-2xs)', color: 'var(--color-text-tertiary)' }}>
-                  budget remaining <span className="num" style={{ display: 'inline' }}>{formatMoney(issue.remainingBudget, issue.valueScale, issue.currency)}</span>
-                </div>
+                <h3 className="neg-issue-key">{issue.issueKey.replace(/_/g, ' ')}</h3>
+                <dl className="neg-issue-grid">
+                  <div><dt>Target</dt><dd>{formatMoney(issue.targetValue, issue.valueScale, issue.currency) ?? '—'}</dd></div>
+                  <div><dt>Walk-away</dt><dd>{formatMoney(issue.walkAwayValue, issue.valueScale, issue.currency) ?? '—'}</dd></div>
+                  <div><dt>Your offer</dt><dd>{formatMoney(issue.ourValue, issue.valueScale, issue.currency) ?? '—'}</dd></div>
+                  <div><dt>Supplier offer</dt><dd>{formatMoney(issue.theirValue, issue.valueScale, issue.currency) ?? '—'}</dd></div>
+                  <div className="neg-budget"><dt>Concession budget left</dt><dd>{formatMoney(issue.remainingBudget, issue.valueScale, issue.currency) ?? '—'}</dd></div>
+                </dl>
               </div>
             ))}
           </div>
 
           {latestDecision && (
             <div>
-              <div className="neg-panel-title">Last decision</div>
+              <h3 className="neg-panel-title">Last decision</h3>
               <div className="neg-decision">
                 Round {latestDecision.roundNumber}: <span className="move">{moveLabel(latestDecision.move)}</span>
                 <div style={{ marginTop: 'var(--spacing-2xs)' }}>{latestDecision.rationale}</div>
@@ -345,7 +351,7 @@ export default function NegotiationPage() {
           )}
 
           <div>
-            <div className="neg-panel-title">Concession ledger</div>
+            <h3 className="neg-panel-title">Concession history</h3>
             {state.ledger.length === 0 && <div className="empty-line">No concessions yet.</div>}
             {state.ledger.map((entry, i) => (
               <div key={i} className="neg-ledger-entry">
@@ -357,8 +363,8 @@ export default function NegotiationPage() {
               </div>
             ))}
           </div>
-        </div>
+        </aside>
       </div>
-    </div>
+    </article>
   );
 }
