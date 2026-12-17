@@ -18,27 +18,24 @@ export default function EscalationBanner({ negotiation, onResume, busy }) {
   if (!negotiation || negotiation.status !== 'escalated') return null;
 
   const copy = escalationCopy(negotiation.escalationReason, negotiation.escalationDetail ?? {});
+  const manualOnly = negotiation.escalationDetail?.errorCode === 'LLM_NO_KEY';
 
   return (
-    <div className="notice notice-escalate" style={{ marginBottom: 'var(--spacing-md)' }} role="alert">
-      <span className="notice-glyph" aria-hidden="true" />
-      <div className="notice-body">
-        <div className="notice-title">{copy.title}</div>
-        <div>{copy.body}</div>
-        {copy.detail && (
-          <div style={{ marginTop: 'var(--spacing-2xs)', color: 'var(--color-text-secondary)', fontSize: 'var(--font-size-13)' }}>
-            {copy.detail}
-          </div>
+    <section className="neg-review" aria-labelledby="review-title">
+      <div>
+        <div role="alert">
+          <h2 id="review-title">{manualOnly ? 'Automated replies are off' : copy.title}</h2>
+          <p>{manualOnly ? 'You can reply directly below.' : copy.body}</p>
+        </div>
+        {!manualOnly && copy.detail && (
+          <details><summary>Decision details</summary><p>{copy.detail}</p></details>
         )}
-        <div style={{ marginTop: 'var(--spacing-sm)', display: 'flex', gap: 'var(--spacing-xs)' }}>
-          <button type="button" className="btn btn-primary" onClick={onResume} disabled={busy}>
-            {busy ? 'Resuming…' : 'Resume — let the bot try again'}
-          </button>
-        </div>
-        <div style={{ marginTop: 'var(--spacing-2xs)', fontSize: 'var(--font-size-13)', color: 'var(--color-text-secondary)' }}>
-          Or reply below yourself — sending a message clears this automatically.
-        </div>
       </div>
-    </div>
+      {manualOnly
+        ? <a className="neg-action-link" href="#neg-message">Write a reply</a>
+        : <button type="button" className="neg-action-link" onClick={onResume} disabled={busy}>
+            {busy ? 'Resuming…' : 'Resume assistant'}
+          </button>}
+    </section>
   );
 }

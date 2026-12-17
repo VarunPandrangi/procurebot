@@ -1,145 +1,249 @@
-/* apps/web/src/pages/negotiation.css */
-
 .neg-shell {
   max-width: 1160px;
-  margin: 0 auto;
+  margin-inline: auto;
   padding: var(--spacing-md) var(--spacing-md) var(--spacing-xl);
+}
+
+.neg-workspace {
+  max-width: 1300px;
+  padding: clamp(.3rem, 1vw, 1rem) 0 3.5rem;
 }
 
 .neg-header {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
-  gap: var(--spacing-md);
-  margin-bottom: var(--spacing-sm);
-  padding-bottom: var(--spacing-md);
-  border-bottom: 1px solid var(--color-border-light);
+  align-items: flex-end;
   flex-wrap: wrap;
+  gap: 1.4rem;
+  padding: 0 0 clamp(1.5rem, 4vw, 3rem);
 }
 
-.neg-title {
-  font-size: clamp(1.65rem, 3vw, 3rem);
-  font-weight: var(--font-weight-semibold);
-  letter-spacing: -.05em;
+.neg-back {
+  display: inline-flex;
+  gap: .5rem;
+  align-items: center;
+  min-height: 44px;
+  color: var(--color-text-secondary);
+  text-decoration: none;
+  font-size: .88rem;
 }
+.neg-back:hover { color: var(--color-accent); }
+
+.neg-title {
+  font-size: clamp(2.45rem, 6.5vw, 5.8rem);
+  font-weight: 600;
+  letter-spacing: -.075em;
+  line-height: .96;
+  margin-block: .5rem .6rem;
+  overflow-wrap: anywhere;
+}
+
 .neg-subtitle {
   color: var(--color-text-secondary);
-  font-size: var(--font-size-sm);
-  margin-top: var(--spacing-3xs);
+  font-size: clamp(.9rem, 1.5vw, 1.1rem);
+  overflow-wrap: anywhere;
 }
 
 .neg-actions {
   display: flex;
   align-items: center;
-  gap: 0 var(--spacing-sm);
+  gap: .6rem;
   flex-wrap: wrap;
 }
 
-.neg-action-link {
+.neg-action-link,
+.neg-management summary {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  padding: 0;
-  border: 0;
+  padding: .35rem .85rem;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
   background: transparent;
-  color: var(--color-accent);
-  font: inherit;
-  font-size: var(--font-size-sm);
-  text-decoration: underline;
-  text-underline-offset: .24em;
+  color: var(--color-text-primary);
+  font-size: .86rem;
+  font-weight: 550;
+  text-decoration: none;
+  cursor: pointer;
 }
 
-.neg-action-link:hover { color: var(--color-text-primary); }
-.neg-action-link:disabled { opacity: .55; }
+.neg-management summary::after {
+  content: "";
+  width: .34rem;
+  height: .34rem;
+  margin-left: .6rem;
+  transform: translateY(-2px) rotate(45deg);
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+}
+
+.neg-management summary::-webkit-details-marker { display: none; }
+.neg-action-link:hover, .neg-management summary:hover {
+  background: var(--color-bg-secondary);
+  border-color: var(--color-accent);
+}
+
+.neg-management { position: relative; }
+.neg-management > div {
+  position: absolute;
+  z-index: 2;
+  top: 100%;
+  right: 0;
+  width: max-content;
+  max-width: 225px;
+  margin-top: .35rem;
+  padding: .35rem;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-elevated);
+  box-shadow: var(--shadow-md);
+}
+.neg-management button {
+  display: block;
+  min-height: 42px;
+  width: 100%;
+  padding-inline: .65rem;
+  text-align: left;
+  color: var(--color-text-primary);
+  background: transparent;
+  font-size: .83rem;
+}
+.neg-management button:hover { background: var(--color-bg-secondary); }
+
+.neg-review {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .65rem 1.2rem;
+  margin-bottom: 1.65rem;
+  padding: .65rem 0 .65rem 1rem;
+  border-left: 2px solid var(--color-escalate);
+}
+.neg-review h2 { font-size: .94rem; color: var(--color-escalate); }
+.neg-review p { font-size: .85rem; color: var(--color-text-secondary); }
+.neg-review details { margin-top: .4rem; font-size: .8rem; color: var(--color-text-secondary); }
+.neg-review summary { cursor: pointer; }
+.neg-action-link:disabled { opacity: .55; cursor: default; }
+
+.neg-status-line {
+  display: flex;
+  gap: 1.45rem;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: .65rem 0;
+  margin-bottom: 1.9rem;
+  border-block: 1px solid var(--color-border-light);
+  color: var(--color-text-secondary);
+  font-size: .83rem;
+  font-variant-numeric: tabular-nums;
+}
 
 .neg-layout {
   display: grid;
-  grid-template-columns: 1fr;
-  gap: var(--spacing-lg);
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(1.75rem, 5vw, 4.5rem);
 }
-@media (min-width: 900px) {
-  .neg-layout {
-    grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
-  }
-  .neg-side { border-left: 1px solid var(--color-border-light); padding-left: var(--spacing-lg); }
+.neg-section-title {
+  margin-block: 0 .45rem;
+  font-size: 1.45rem;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -.04em;
 }
-
-.neg-panel-title {
-  font-size: var(--font-size-13);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-text-secondary);
-  margin-bottom: var(--spacing-xs);
-}
+.neg-private { color: var(--color-text-secondary); font-size: .82rem; }
 
 .neg-side {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-lg);
+  gap: 1.7rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--color-border-light);
+}
+
+@media (min-width: 870px) {
+  .neg-layout { grid-template-columns: minmax(0, 1fr) minmax(270px, .47fr); }
+  .neg-side {
+    padding: 0 0 0 clamp(1.3rem, 4vw, 2.65rem);
+    border-top: 0;
+    border-left: 1px solid var(--color-border-light);
+  }
+}
+
+.neg-panel-title {
+  margin-bottom: .35rem;
+  font-size: .88rem;
+  font-weight: 600;
 }
 
 .neg-issue {
-  padding: var(--spacing-xs) 0;
-  border-bottom: 1px solid var(--color-border-light);
-}
-.neg-issue:last-child { border-bottom: none; }
-.neg-issue-key {
-  font-size: var(--font-size-13);
-  font-weight: var(--font-weight-medium);
-  margin-bottom: var(--spacing-2xs);
-  text-transform: capitalize;
-}
-/*
-  Two columns, not four. The sidebar this sits in is narrow even on
-  desktop (.neg-layout gives it 1fr against 1.4fr), and four money
-  values across one row wrapped into an unreadable jumble at real
-  widths — caught by looking at the actual rendered page, not by
-  reading the CSS.
-*/
-.neg-issue-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--spacing-2xs) var(--spacing-sm);
-  font-size: var(--font-size-2xs);
-}
-.neg-issue-grid .num {
-  display: block;
-  font-size: var(--font-size-13);
-}
-.neg-issue-grid .lbl {
-  color: var(--color-text-tertiary);
-  margin-bottom: 2px;
+  margin-top: 1.5rem;
+  padding-top: .75rem;
+  border-top: 1px solid var(--color-border-light);
 }
 
+.neg-issue-key {
+  margin-bottom: .65rem;
+  font-size: .85rem;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+.neg-issue-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .78rem .65rem;
+}
+
+.neg-issue-grid dt {
+  margin-bottom: .16rem;
+  color: var(--color-text-secondary);
+  font-size: .75rem;
+}
+
+.neg-issue-grid dd {
+  font-size: clamp(.85rem, 1.35vw, 1.05rem);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.02em;
+  overflow-wrap: anywhere;
+}
+
+.neg-budget {
+  grid-column: 1 / -1;
+  margin-top: .18rem;
+  padding: .6rem 0;
+  border-block: 1px solid var(--color-border-light);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: .2rem .7rem;
+}
+
+.neg-budget dd { color: var(--color-accent); font-size: .88rem; }
+
 .neg-ledger-entry {
-  padding: var(--spacing-2xs) 0;
+  padding: .4rem 0;
   border-bottom: 1px solid var(--color-border-light);
-  font-size: var(--font-size-13);
-  line-height: var(--line-height-base);
+  font-size: .85rem;
 }
 .neg-ledger-entry:last-child { border-bottom: none; }
+
 .neg-ledger-round {
-  font-family: var(--font-mono);
+  margin-right: .5rem;
   color: var(--color-text-tertiary);
-  margin-right: var(--spacing-2xs);
+  font-variant-numeric: tabular-nums;
 }
 
 .neg-decision {
-  font-size: var(--font-size-13);
+  font-size: .88rem;
   color: var(--color-text-secondary);
-  line-height: var(--line-height-base);
 }
+
 .neg-decision .move {
   color: var(--color-text-primary);
-  font-weight: var(--font-weight-semibold);
+  font-weight: 600;
   text-transform: capitalize;
 }
 
-.neg-countdown {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-3xs);
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-13);
-}
+.neg-countdown { color: var(--color-accent); }

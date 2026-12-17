@@ -12,7 +12,7 @@ A procurement negotiation workspace for buyers and suppliers. Draft terms, invit
 
 The sign-in and setup screens feature a real-time 3D flange, bearing, and bolt. The assembly changes pose as the buyer advances through setup and holds still when reduced motion is enabled.
 
-[Negotiation setup](docs/screenshots/negotiation-setup.jpg) · [Buyer workspace](docs/screenshots/negotiation-workspace.jpg) · [Supplier workspace](docs/screenshots/supplier-workspace.jpg)
+[Negotiation setup](docs/screenshots/negotiation-setup.jpg) · [Buyer workspace](docs/screenshots/negotiation-workspace.jpg) · [Dark workspace](docs/screenshots/conversation-dark.jpg) · [Supplier workspace](docs/screenshots/supplier-workspace.jpg)
 
 ## Run locally
 

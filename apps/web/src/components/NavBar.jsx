@@ -53,7 +53,7 @@ export default function NavBar() {
           </div>
         </div>
       </nav>
-      <div className="responsive-container" style={{ paddingTop: 'var(--spacing-sm)' }}>
+      <div className="nav-connection">
         <ConnectionIndicator />
       </div>
     </>

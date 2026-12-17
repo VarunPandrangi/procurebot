@@ -108,7 +108,9 @@ function SupplierNegotiationInner() {
               placeholder="Type a message…"
               value={composer}
               onChange={(e) => setComposer(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) handleSend(e); }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) handleSend(e);
+              }}
             />
             <button type="submit" className="btn btn-primary" disabled={sending || !composer.trim()}>
               {sending ? 'Sending…' : 'Send'}

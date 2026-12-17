@@ -47,15 +47,20 @@ export default function Transcript({ messages, viewerRole, counterpartyName, pen
       {messages.map((m) => {
         const side = sideFor(m.role, viewerRole);
         const isPendingBot = m.role === 'bot' && m.isPending;
+        const author = labelFor(m.role, viewerRole, counterpartyName);
+        const initials = author.split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase();
         return (
           <div key={m.id} className={`transcript-row transcript-${side}${isPendingBot ? ' is-pending' : ''}`}>
-            <div className="transcript-meta">
-              <span className="transcript-label">{labelFor(m.role, viewerRole, counterpartyName)}</span>
-              <span className="transcript-time">
-                {isPendingBot && pendingCountdown ? `sending in ${pendingCountdown}` : formatClock(m.visibleAt)}
-              </span>
+            <span className="transcript-initials" aria-hidden="true">{initials}</span>
+            <div className="transcript-entry">
+              <div className="transcript-meta">
+                <span className="transcript-label">{author}</span>
+                {isPendingBot && pendingCountdown
+                  ? <span className="transcript-time">Sending in {pendingCountdown}</span>
+                  : <time className="transcript-time" dateTime={m.visibleAt}>{formatClock(m.visibleAt)}</time>}
+              </div>
+              <div className="transcript-content">{m.content}</div>
             </div>
-            <div className="transcript-content">{m.content}</div>
           </div>
         );
       })}
