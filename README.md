@@ -1,6 +1,6 @@
 # ProcureBot
 
-[Workflow overview](#workflow-overview) · [Quick check](#quick-check) · [Screens and results](#screens-and-results)
+[Workflow overview](#workflow-overview) · [Quick check](#quick-check)
 
 A procurement negotiation workspace for buyers and suppliers. Draft terms, invite a supplier, track offers, and export a printable conversation record. A rules-based policy determines which moves are allowed. An optional language model interprets offers and writes the reply. When the model cannot safely continue, a buyer can take over.
 
@@ -62,6 +62,10 @@ Open [http://localhost:5173](http://localhost:5173). The dev server forwards `/a
 | `PORT`, `WEB_ORIGIN` | Override the API port or web origin in `apps/api/.env` |
 | `VITE_API_TARGET` | Set in `apps/web/.env` if the API is running on a different origin |
 
+![Set buyer details and negotiation terms.](docs/screenshots/negotiation-setup.jpg)
+
+![Open the supplier conversation from the invitation.](docs/screenshots/supplier-workspace.jpg)
+
 ## Checks
 
 ```sh
@@ -103,6 +107,8 @@ flowchart LR
 
 The policy engine controls the allowed negotiation moves. The optional model helps interpret messages and draft replies. Keeping those responsibilities separate lets the buyer test the negotiation logic without paying for model calls.
 
+![Review the transcript and current positions as the buyer.](docs/screenshots/negotiation-workspace.jpg)
+
 ## Workflow overview
 
 ![Negotiation lifecycle](docs/workflow.svg)
@@ -111,6 +117,8 @@ The policy engine controls the allowed negotiation moves. The optional model hel
 2. Invite a supplier.
 3. Exchange offers.
 4. Export transcript.
+
+![Preview of the animated 3D assembly in the setup screen.](docs/screenshots/procurebot.gif)
 
 ## Quick check
 
@@ -123,11 +131,3 @@ The policy engine controls the allowed negotiation moves. The optional model hel
 **Expected result.** The supplier link opens the assigned negotiation. Each side receives the other side’s message. The buyer can download the PDF.
 
 **If the check fails.** If the API cannot start, check that PostgreSQL is ready. If the supplier link has expired, reissue it from the buyer workspace.
-
-## Screens and results
-
-![Negotiation setup and buyer terms](docs/screenshots/negotiation-setup.jpg)
-
-![Buyer transcript and current positions](docs/screenshots/negotiation-workspace.jpg)
-
-![Supplier conversation](docs/screenshots/supplier-workspace.jpg)
