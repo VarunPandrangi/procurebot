@@ -8,7 +8,9 @@ A procurement negotiation workspace for buyers and suppliers. Draft terms, invit
 | [`apps/api`](apps/api) | Express API, Socket.IO, Drizzle and PostgreSQL |
 | [`packages/shared`](packages/shared) | Shared validation and plan definitions |
 
-![ProcureBot buyer workspace sign-in](docs/screenshots/buyer-sign-in.jpg)
+![ProcureBot showing buyer negotiation pipeline](docs/screenshots/readme-preview.jpg)
+
+[ProcureBot buyer workspace sign-in](docs/screenshots/buyer-sign-in.jpg)
 
 The sign-in and setup screens feature a real-time 3D flange, bearing, and bolt. The assembly changes pose as the buyer advances through setup and holds still when reduced motion is enabled.
 
