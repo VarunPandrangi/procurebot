@@ -1,5 +1,7 @@
 # ProcureBot
 
+[Workflow overview](#workflow-overview) · [Quick check](#quick-check) · [Screens and results](#screens-and-results)
+
 A procurement negotiation workspace for buyers and suppliers. Draft terms, invite a supplier, track offers, and export a printable conversation record. A rules-based policy determines which moves are allowed. An optional language model interprets offers and writes the reply. When the model cannot safely continue, a buyer can take over.
 
 | Workspace | Role |
@@ -100,3 +102,32 @@ flowchart LR
 ```
 
 The policy engine controls the allowed negotiation moves. The optional model helps interpret messages and draft replies. Keeping those responsibilities separate lets the buyer test the negotiation logic without paying for model calls.
+
+## Workflow overview
+
+![Negotiation lifecycle](docs/workflow.svg)
+
+1. Set buyer terms.
+2. Invite a supplier.
+3. Exchange offers.
+4. Export transcript.
+
+## Quick check
+
+1. Open a buyer workspace.
+2. Create a negotiation with one supplier.
+3. Open the supplier link in a separate browser profile.
+4. Send a message from each side.
+5. Export the transcript as the buyer.
+
+**Expected result.** The supplier link opens the assigned negotiation. Each side receives the other side’s message. The buyer can download the PDF.
+
+**If the check fails.** If the API cannot start, check that PostgreSQL is ready. If the supplier link has expired, reissue it from the buyer workspace.
+
+## Screens and results
+
+![Negotiation setup and buyer terms](docs/screenshots/negotiation-setup.jpg)
+
+![Buyer transcript and current positions](docs/screenshots/negotiation-workspace.jpg)
+
+![Supplier conversation](docs/screenshots/supplier-workspace.jpg)
