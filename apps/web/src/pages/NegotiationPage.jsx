@@ -4,12 +4,13 @@
 // issue, the concession ledger made legible, the pending-reply countdown,
 // and the escalation banner when the bot has stopped.
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   negotiations as negotiationsApi, messages as messagesApi, ApiError,
 } from '../lib/api.js';
 import { useAuth } from '../lib/useAuth.jsx';
+import { readTranscript, mergeMessage } from '../lib/transcript.js';
 import { useNegotiationRoom, useSocketEvent } from '../lib/socket.jsx';
 import { useToast } from '../components/Toast.jsx';
 import StateBadge from '../components/StateBadge.jsx';
@@ -29,6 +30,10 @@ const CLOSE_REASONS = [
 
 export default function NegotiationPage() {
   const { id } = useParams();
+  return <BuyerConversation key={id} id={id} />;
+}
+
+function BuyerConversation({ id }) {
   const toast = useToast();
   const { emailVerified } = useAuth();
 
@@ -42,27 +47,34 @@ export default function NegotiationPage() {
   const [closeReason, setCloseReason] = useState(null);
   const [now, setNow] = useState(Date.now());
 
-  const joinError = useNegotiationRoom(id);
+  const revision = useRef(0);
 
   const load = useCallback(async () => {
+    const request = ++revision.current;
     const [neg, st, msgList] = await Promise.all([
       negotiationsApi.get(id),
       negotiationsApi.state(id),
-      messagesApi.list(id, { limit: 200 }),
+      readTranscript((params) => messagesApi.list(id, params)),
     ]);
+    if (request !== revision.current) return;
+    setLoadError(null);
     setNegotiation(neg);
     setState(st);
-    setMsgs(msgList.messages);
+    setMsgs(msgList);
   }, [id]);
 
-  useEffect(() => {
-    setLoadError(null);
-    load().catch((err) => setLoadError(
-      err instanceof ApiError && err.isNotFound
-        ? 'This negotiation was not found.'
-        : err.message,
-    ));
+  const refresh = useCallback(() => {
+    const request = revision.current + 1;
+    load().catch((err) => {
+      if (revision.current === request) {
+        setLoadError(err instanceof ApiError && err.isNotFound
+          ? 'This negotiation was not found.' : err.message);
+      }
+    });
   }, [load]);
+
+  const joinError = useNegotiationRoom(id, refresh);
+  useEffect(refresh, [refresh]);
 
   // Countdown ticks once a second; also drives when a "sent" bot message
   // stops reading as pending once its visibleAt passes.
@@ -73,22 +85,14 @@ export default function NegotiationPage() {
 
   useSocketEvent('message', (message) => {
     if (message.negotiationId !== id) return;
-    setMsgs((prev) => {
-      if (!prev) return prev;
-      if (prev.some((m) => m.id === message.id)) {
-        return prev.map((m) => (m.id === message.id ? message : m));
-      }
-      return [...prev, message];
-    });
-    // A new message can also mean roundNumber/pendingReplyAt moved, or
-    // escalation cleared because the buyer just replied — the message
-    // list alone can't tell us that, so refresh the negotiation row too.
-    negotiationsApi.get(id).then(setNegotiation).catch(() => {});
+    setMsgs((prev) => mergeMessage(prev, message));
+    // Reconcile the transcript, round and issue positions from the same refresh.
+    refresh();
   });
 
   useSocketEvent('needs_review', (payload) => {
     if (payload.negotiationId !== id) return;
-    load().catch(() => {});
+    refresh();
     toast.warning('The negotiation assistant needs your input.', 8000);
   });
 
@@ -103,8 +107,8 @@ export default function NegotiationPage() {
     setSending(true);
     try {
       const message = await messagesApi.create(id, content);
-      setMsgs((prev) => (prev.some((m) => m.id === message.id) ? prev : [...(prev ?? []), message]));
-      setComposer('');
+      setMsgs((prev) => mergeMessage(prev, message));
+      setComposer((draft) => draft === composer ? '' : draft);
       // Posting clears escalation server-side — reflect that locally
       // without waiting for the socket round trip.
       if (negotiation?.status === 'escalated') {
@@ -190,10 +194,10 @@ export default function NegotiationPage() {
 
   const latestDecision = state?.latestDecision;
 
-  if (loadError) {
+  if (loadError && !negotiation) {
     return (
       <div className="neg-shell">
-        <div className="notice notice-error"><div className="notice-body">{loadError}</div></div>
+        <div className="notice notice-error"><div className="notice-body">{loadError} <button type="button" onClick={refresh}>Retry</button></div></div>
       </div>
     );
   }
@@ -257,6 +261,7 @@ export default function NegotiationPage() {
         </div>
       )}
 
+      {loadError && <p role="alert">Refresh failed. <button type="button" onClick={refresh}>Retry</button></p>}
       {joinError && (
         <div className="notice notice-warning" style={{ marginBottom: 'var(--spacing-md)' }}>
           <div className="notice-body">Live updates could not connect: {joinError.message}</div>

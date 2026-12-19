@@ -13,7 +13,8 @@
 // useNegotiationRoom, which is the buyer-only join flow; a supplier
 // socket has no handler for it and an ack would hang forever.
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { readTranscript, mergeMessage } from '../../lib/transcript.js';
 import { supplier, ApiError } from '../../lib/api.js';
 import { SocketProvider, useSocketEvent } from '../../lib/socket.jsx';
 import ConnectionIndicator from '../../components/ConnectionIndicator.jsx';
@@ -27,52 +28,54 @@ function SupplierNegotiationInner() {
   const [composer, setComposer] = useState('');
   const [sending, setSending] = useState(false);
 
-  const load = useCallback(async () => {
-    const [neg, msgList] = await Promise.all([
-      supplier.negotiation(),
-      supplier.messages({ limit: 200 }),
-    ]);
-    setNegotiation(neg);
-    setMsgs(msgList.messages);
+  const revision = useRef(0);
+  const [sendError, setSendError] = useState(null);
+
+  const refresh = useCallback(() => {
+    const request = ++revision.current;
+    Promise.all([supplier.negotiation(), readTranscript(supplier.messages)])
+      .then(([neg, messages]) => {
+        if (request !== revision.current) return;
+        setError(null);
+        setNegotiation(neg);
+        setMsgs(messages);
+      })
+      .catch((err) => {
+        if (request !== revision.current) return;
+        setError(err instanceof ApiError && err.isAuth
+          ? 'Your session has expired. Use your access link again.' : err.message);
+      });
   }, []);
 
-  useEffect(() => {
-    load().catch((err) => setError(
-      err instanceof ApiError && err.isAuth
-        ? 'Your session has expired. Use your access link again.'
-        : err.message,
-    ));
-  }, [load]);
-
+  useEffect(refresh, [refresh]);
+  useSocketEvent('connect', refresh);
   useSocketEvent('message', (message) => {
-    setMsgs((prev) => {
-      if (!prev) return prev;
-      if (prev.some((m) => m.id === message.id)) return prev;
-      return [...prev, message];
-    });
+    setMsgs((prev) => mergeMessage(prev, message));
+    refresh();
   });
 
   async function handleSend(e) {
     e.preventDefault();
     const content = composer.trim();
-    if (!content) return;
+    if (!content || sending) return;
+    setSendError(null);
     setSending(true);
     try {
       const message = await supplier.sendMessage(content);
-      setMsgs((prev) => (prev.some((m) => m.id === message.id) ? prev : [...(prev ?? []), message]));
-      setComposer('');
+      setMsgs((prev) => mergeMessage(prev, message));
+      setComposer((draft) => draft === composer ? '' : draft);
     } catch (err) {
-      setError(err.message);
+      setSendError(err.message);
     } finally {
       setSending(false);
     }
   }
 
-  if (error) {
+  if (error && !negotiation) {
     return (
       <div className="sup-shell">
         <div className="sup-body">
-          <div className="notice notice-error"><div className="notice-body">{error}</div></div>
+          <div className="notice notice-error"><div className="notice-body">{error} <button type="button" onClick={refresh}>Retry</button></div></div>
         </div>
       </div>
     );
@@ -99,6 +102,8 @@ function SupplierNegotiationInner() {
       </div>
       <div className="sup-body">
         <ConnectionIndicator />
+        {error && <p role="alert">{error} <button type="button" onClick={refresh}>Retry</button></p>}
+        {sendError && <p role="alert">{sendError}</p>}
         <Transcript messages={msgs} viewerRole="supplier" counterpartyName={negotiation.buyerCompanyName} />
         {!closed && (
           <form className="composer" onSubmit={handleSend}>

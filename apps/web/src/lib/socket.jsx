@@ -122,7 +122,7 @@ export function useSocketEvent(event, handler) {
  *
  * @returns the join error, if the server refused.
  */
-export function useNegotiationRoom(negotiationId) {
+export function useNegotiationRoom(negotiationId, onJoined) {
   const { socket, status } = useSocket();
   const [joinError, setJoinError] = useState(null);
 
@@ -134,12 +134,13 @@ export function useNegotiationRoom(negotiationId) {
     socket.emit('join_negotiation', { negotiationId }, (ack) => {
       if (cancelled) return;
       if (ack?.error) setJoinError(ack.error);
+      else onJoined?.();
     });
 
     return () => { cancelled = true; };
     // Re-joins after a reconnect, because `status` returns to LIVE and
     // socket.io rooms do not survive the underlying connection.
-  }, [socket, negotiationId, status]);
+  }, [socket, negotiationId, status, onJoined]);
 
   return joinError;
 }
